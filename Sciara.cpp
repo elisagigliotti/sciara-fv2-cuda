@@ -1,18 +1,39 @@
 #include "Sciara.h"
 #include "cal2DBuffer.h"
+#include "string.h"
 
 void allocateSubstates(Sciara *sciara)
 {
-	sciara->substates->Sz       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-  sciara->substates->Sz_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-	sciara->substates->Sh       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-  sciara->substates->Sh_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-	sciara->substates->ST       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-  sciara->substates->ST_next  = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
-	sciara->substates->Mf       = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols*NUMBER_OF_OUTFLOWS];
+    size_t size = (size_t)sciara->domain->rows * (size_t)sciara->domain->cols;
+    sciara->substates->Sz       = new (std::nothrow) double[size];
+    sciara->substates->Sz_next  = new (std::nothrow) double[size];
+    sciara->substates->Sh       = new (std::nothrow) double[size];
+    sciara->substates->Sh_next  = new (std::nothrow) double[size];
+    sciara->substates->ST       = new (std::nothrow) double[size];
+    sciara->substates->ST_next  = new (std::nothrow) double[size];
+    sciara->substates->Mf       = new (std::nothrow) double[size * NUMBER_OF_OUTFLOWS];
 //sciara->substates->Mv       = new (std::nothrow)    int[sciara->domain->rows*sciara->domain->cols];
-	sciara->substates->Mb       = new (std::nothrow)   bool[sciara->domain->rows*sciara->domain->cols];
-	sciara->substates->Mhs      = new (std::nothrow) double[sciara->domain->rows*sciara->domain->cols];
+	// allocate remaining arrays
+	sciara->substates->Mb       = new (std::nothrow)   bool[size];
+	sciara->substates->Mhs      = new (std::nothrow) double[size];
+
+  // check allocations
+  if (!sciara->substates->Sz || !sciara->substates->Sz_next || !sciara->substates->Sh || !sciara->substates->Sh_next ||
+    !sciara->substates->ST || !sciara->substates->ST_next || !sciara->substates->Mf || !sciara->substates->Mb || !sciara->substates->Mhs)
+  {
+    fprintf(stderr, "Memory allocation failed in allocateSubstates (rows=%d cols=%d)\n", sciara->domain->rows, sciara->domain->cols);
+    exit(EXIT_FAILURE);
+  }
+
+  // initialize buffers to safe defaults (avoid stale values / race-dependent behavior)
+  memset(sciara->substates->Sz_next, 0, sizeof(double) * size);
+  memset(sciara->substates->Sh, 0, sizeof(double) * size);
+  memset(sciara->substates->Sh_next, 0, sizeof(double) * size);
+  memset(sciara->substates->ST, 0, sizeof(double) * size);
+  memset(sciara->substates->ST_next, 0, sizeof(double) * size);
+  memset(sciara->substates->Mf, 0, sizeof(double) * size * NUMBER_OF_OUTFLOWS);
+  memset(sciara->substates->Mb, 0, sizeof(bool) * size);
+  memset(sciara->substates->Mhs, 0, sizeof(double) * size);
 }
 
 void deallocateSubstates(Sciara *sciara)
@@ -97,8 +118,8 @@ void finalize(Sciara*& sciara)
 {
   deallocateSubstates(sciara);
   delete sciara->domain;
-  delete sciara->X->Xi;
-  delete sciara->X->Xj;
+  delete[] sciara->X->Xi;
+  delete[] sciara->X->Xj;
   delete sciara->X;
   delete sciara->substates;
   delete sciara->parameters;

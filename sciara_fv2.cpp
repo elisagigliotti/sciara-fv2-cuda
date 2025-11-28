@@ -22,30 +22,31 @@
 // ----------------------------------------------------------------------------
 // computing kernels, aka elementary processes in the XCA terminology
 // ----------------------------------------------------------------------------
-void emitLava(
-    int i,
-    int j,
+double emitLava(
     int r,
     int c,
     vector<TVent> &vent,
     double elapsed_time,
     double Pclock,
     double emission_time,
-    double &total_emitted_lava,
     double Pac,
     double PTvent,
     double *Sh,
     double *Sh_next,
     double *ST_next)
 {
-  for (int k = 0; k < vent.size(); k++)
-    if (i == vent[k].y() && j == vent[k].x())
-    {
-      SET(Sh_next, c, i, j, GET(Sh, c, i, j) + vent[k].thickness(elapsed_time, Pclock, emission_time, Pac));
-      SET(ST_next, c, i, j, PTvent);
+  int i, j;
+  double thick = 0.0, emitted = 0.0;
 
-      total_emitted_lava += vent[k].thickness(elapsed_time, Pclock, emission_time, Pac);
-    }
+  for (size_t k = 0; k < vent.size(); k++) {
+    i = vent[k].y();
+    j = vent[k].x();
+    thick = vent[k].thickness(elapsed_time, Pclock, emission_time, Pac);
+    SET(Sh_next, c, i, j, GET(Sh, c, i, j) + thick);
+    SET(ST_next, c, i, j, PTvent);
+    emitted += thick;
+  }
+  return emitted;
 }
 
 void computeOutflows(
@@ -239,9 +240,7 @@ void boundaryConditions(int i, int j,
                         double *ST,
                         double *ST_next)
 {
-  return;
-  if (GET(Mb, c, i, j))
-  {
+  if (GET(Mb, c, i, j)) {
     SET(Sh_next, c, i, j, 0.0);
     SET(ST_next, c, i, j, 0.0);
   }
@@ -273,6 +272,14 @@ int main(int argc, char **argv)
   int i_start = 0, i_end = sciara->domain->rows; // [i_start,i_end[: kernels application range along the rows
   int j_start = 0, j_end = sciara->domain->cols; // [j_start,j_end[: kernels application range along the cols
 
+  // avoid out-of-bounds neighbor accesses: run kernels on internal cells when possible
+  if (sciara->domain->rows > 2 && sciara->domain->cols > 2) {
+    i_start = 1;
+    i_end = sciara->domain->rows - 1;
+    j_start = 1;
+    j_end = sciara->domain->cols - 1;
+  }
+
   // simulation initialization and loop
   double total_current_lava = -1;
   simulationInitialize(sciara);
@@ -286,18 +293,14 @@ int main(int argc, char **argv)
     sciara->simulation->elapsed_time += sciara->parameters->Pclock;
     sciara->simulation->step++;
 
-    // Apply the emitLava kernel to the whole domain and update the Sh and ST state variables
-#pragma omp parallel for
-    for (int i = i_start; i < i_end; i++)
-      for (int j = j_start; j < j_end; j++)
-        emitLava(i, j,
+    // emitLava function (DO NOT PARALLELIZE IT) and update the Sh and ST state variables
+    double emitted_sum = emitLava(  
                  sciara->domain->rows,
                  sciara->domain->cols,
                  sciara->simulation->vent,
                  sciara->simulation->elapsed_time,
                  sciara->parameters->Pclock,
                  sciara->simulation->emission_time,
-                 sciara->simulation->total_emitted_lava,
                  sciara->parameters->Pac,
                  sciara->parameters->PTvent,
                  sciara->substates->Sh,
@@ -371,6 +374,7 @@ int main(int argc, char **argv)
     memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
 
     // Apply the boundaryConditions kernel to the whole domain and update the Sh and ST state variables
+    // NOTE that for the Mt Etna's 2006 simulation you can simply comment it since the flow does not reach the boundary!
 #pragma omp parallel for
     for (int i = i_start; i < i_end; i++)
       for (int j = j_start; j < j_end; j++)

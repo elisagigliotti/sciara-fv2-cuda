@@ -30,19 +30,25 @@ THICKNESS_THRESHOLD=1.0#resulting in 16000 steps
 # COMPILATION #
 ###############
 
+EXEC_CUDA = sciara_cuda
 EXEC_OMP = sciara_omp
 EXEC_SERIAL = sciara_serial
 
-default:all
+default:cpu
 
-all:
+cpu:
 	$(CPPC) *.cpp -o $(EXEC_SERIAL) -O2
 	$(CPPC) *.cpp -o $(EXEC_OMP) -fopenmp -O2
 
+cuda:
+	nvcc *.cpp -o $(EXEC_CUDA) -O2
 
 #############
 # EXECUTION #
 #############
+
+run_cuda:
+	./$(EXEC_CUDA) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
 
 THREADS = 8
 run_omp:
