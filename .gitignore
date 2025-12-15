@@ -1,5 +1,6 @@
 *.aux.xml
 *.o
+*.swp
 *output*
 sciara_omp
 sciara_serial

@@ -191,7 +191,6 @@ int loadMorphology(char* path, Sciara* sciara)
 
   // read the file containing the morphology
   calfLoadMatrix2Dr(sciara->substates->Sz, sciara->domain->rows, sciara->domain->cols, input_file);
-  calCopyBuffer2Dr(sciara->substates->Sz, sciara->substates->Sz_next, sciara->domain->rows, sciara->domain->cols);
 
   fclose(input_file);
 

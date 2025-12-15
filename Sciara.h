@@ -42,7 +42,6 @@ typedef struct
 typedef struct
 {
 	double* Sz;		    //Altitude
-  double* Sz_next;
 	double* Sh;	      //Lava thickness
   double* Sh_next;
 	double* ST;		    //Lava temperature

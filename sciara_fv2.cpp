@@ -24,14 +24,19 @@
 // ----------------------------------------------------------------------------
 double emitLava(Sciara *sciara) {
   int i, j;
-  double thick = 0.0, emitted = 0.0;
+  double h = 0.0, thick = 0.0, emitted = 0.0;
 
   for (size_t k = 0; k < sciara->simulation->vent.size(); k++) {
     i = sciara->simulation->vent[k].y();
     j = sciara->simulation->vent[k].x();
+    h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
     thick = sciara->simulation->vent[k].thickness(sciara->simulation->elapsed_time, sciara->parameters->Pclock, sciara->simulation->emission_time, sciara->parameters->Pac);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, GET(sciara->substates->Sh, sciara->domain->cols, i, j) + thick);
+
+    SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + thick);
+    SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTvent);
+    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h + thick);
     SET(sciara->substates->ST_next, sciara->domain->cols, i, j, sciara->parameters->PTvent);
+
     emitted += thick;
   }
   return emitted;
@@ -160,7 +165,7 @@ void computeNewTemperatureAndSolidification(int i, int j, Sciara *sciara) {
       SET(sciara->substates->ST_next, sciara->domain->cols, i, j, nT);
     else // solidification
     {
-      SET(sciara->substates->Sz_next, sciara->domain->cols, i, j, z + h);
+      SET(sciara->substates->Sz, sciara->domain->cols, i, j, z + h);
       SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, 0.0);
       SET(sciara->substates->ST_next, sciara->domain->cols, i, j, sciara->parameters->PTsol);
       SET(sciara->substates->Mhs, sciara->domain->cols, i, j, GET(sciara->substates->Mhs, sciara->domain->cols, i, j) + h);
@@ -221,9 +226,7 @@ int main(int argc, char **argv)
     sciara->simulation->step++;
 
     // emitLava function (DO NOT PARALLELIZE IT) and update the Sh and ST state variables
-    double emitted_sum = emitLava(sciara);
-    memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
-    memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+    double emitted_sum = emitLava(sciara); // Sh, ST, Sh_next, ST_next
 
     // Apply the computeOutflows kernel to the whole domain
 #pragma omp parallel for
@@ -244,7 +247,6 @@ int main(int argc, char **argv)
     for (int i = i_start; i < i_end; i++)
       for (int j = j_start; j < j_end; j++)
         computeNewTemperatureAndSolidification(i, j, sciara);
-    memcpy(sciara->substates->Sz, sciara->substates->Sz_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
     memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
     memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
 
