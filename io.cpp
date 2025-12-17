@@ -1,15 +1,16 @@
 //---------------------------------------------------------------------------
-#include <iostream>
-#include <new>
-#include "io.h"
 #include "cal2DBuffer.h"
 #include "cal2DBufferIO.h"
+#include "io.h"
+#include <iostream>
+#include <new>
+#include <stdint.h>
 //---------------------------------------------------------------------------
 #define FILE_ERROR	0
 #define FILE_OK		1
 //---------------------------------------------------------------------------
 // Autosave state variables
-bool storing = false;                 // if true, automatic saving is enabled
+uint8_t storing = 0;                 // if 1 (true), automatic saving is enabled
 TGISInfo gis_info_Sz;
 TGISInfo gis_info_generic;
 TGISInfo gis_info_nodata0;
@@ -35,7 +36,7 @@ void saveMatrixi(int * M, char configuration_path[1024],Sciara * sciara){
 int SaveConfigurationEmission(Sciara* sciara, char const *path, char const *name)
 {
   char s[1024];
-  if (ConfigurationFileSavingPath((char*)path, sciara->simulation->step, (char*)name, ".txt", s) == false)
+  if (ConfigurationFileSavingPath((char*)path, sciara->simulation->step, (char*)name, ".txt", s) == 0)
     return FILE_ERROR;
   else
   {
@@ -240,7 +241,7 @@ int loadEmissionRate(char *path, Sciara* sciara)
   return 1;
 }
 //---------------------------------------------------------------------------
-template<class Tipo> bool verifySubstate(Tipo **M, int lx, int ly, double no_data) {
+template<class Tipo> uint8_t verifySubstate(Tipo **M, int lx, int ly, double no_data) {
   Tipo sum = 0;
   for (int x = 0; x < lx; x++)
     for (int y = 0; y < ly; y++)
@@ -343,7 +344,7 @@ int saveConfiguration(char const *path, Sciara* sciara)
   //    int   gis_info_verify;
 
   // Open the configuration file
-  bool path_ok;
+  uint8_t path_ok;
   char s[1024];
 
   // Save the configuration file and substates

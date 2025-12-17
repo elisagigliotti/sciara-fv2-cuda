@@ -20,17 +20,15 @@
  * License along with OpenCAL. If not, see <http://www.gnu.org/licenses/>.
  */
 
-//#include "cal2DBuffer.h"
 #include "cal2DBufferIO.h"
-
-
+#include <stdint.h>
 #include <stdlib.h>
 
 #define STRLEN 256
 
 
 
-void calfLoadMatrix2Db(bool* M, int rows, int columns, FILE* f)
+void calfLoadMatrix2Db(uint8_t* M, int rows, int columns, FILE* f)
 {
   char str[STRLEN];
   int i, j;
@@ -71,54 +69,54 @@ void calfLoadMatrix2Dr(double* M, int rows, int columns, FILE* f)
 
 
 
-bool calLoadMatrix2Db(bool* M, int rows, int columns, char* path)
+uint8_t calLoadMatrix2Db(uint8_t* M, int rows, int columns, char* path)
 {
   FILE *f = NULL;
   f = fopen(path, "r");
 
   if ( !f )
-    return false;
+    return 0;
 
   calfLoadMatrix2Db(M, rows, columns, f);
 
   fclose(f);
 
-  return true;
+  return 1;
 }
 
-bool calLoadMatrix2Di(int* M, int rows, int columns, char* path)
+uint8_t calLoadMatrix2Di(int* M, int rows, int columns, char* path)
 {
   FILE *f = NULL;
   f = fopen(path, "r");
 
   if ( !f )
-    return false;
+    return 0;
 
   calfLoadMatrix2Di(M, rows, columns, f);
 
   fclose(f);
 
-  return true;
+  return 1;
 }
 
-bool calLoadMatrix2Dr(double* M, int rows, int columns, char* path)
+uint8_t calLoadMatrix2Dr(double* M, int rows, int columns, char* path)
 {
   FILE *f = NULL;
   f = fopen(path, "r");
 
   if ( !f )
-    return false;
+    return 0;
 
   calfLoadMatrix2Dr(M, rows, columns, f);
 
   fclose(f);
 
-  return true;
+  return 1;
 }
 
 
 
-void calfSaveMatrix2Db(bool* M, int rows, int columns, FILE* f)
+void calfSaveMatrix2Db(uint8_t* M, int rows, int columns, FILE* f)
 {
   char str[STRLEN];
   int i, j;
@@ -162,47 +160,47 @@ void calfSaveMatrix2Dr(double* M, int rows, int columns, FILE* f)
 
 
 
-bool calSaveMatrix2Db(bool* M, int rows, int columns, char* path)
+uint8_t calSaveMatrix2Db(uint8_t* M, int rows, int columns, char* path)
 {
   FILE *f;
   f = fopen(path, "w");
 
   if ( !f )
-    return false;
+    return 0;
 
   calfSaveMatrix2Db(M, rows, columns, f);
 
   fclose(f);
 
-  return true;
+  return 1;
 }
 
-bool calSaveMatrix2Di(int* M, int rows, int columns, char* path)
+uint8_t calSaveMatrix2Di(int* M, int rows, int columns, char* path)
 {
   FILE *f;
   f = fopen(path, "w");
 
   if ( !f )
-    return false;
+    return 0;
 
   calfSaveMatrix2Di(M, rows, columns, f);
 
   fclose(f);
 
-  return true;
+  return 1;
 }
 
-bool calSaveMatrix2Dr(double* M, int rows, int columns, char* path)
+uint8_t calSaveMatrix2Dr(double* M, int rows, int columns, char* path)
 {
   FILE *f;
   f = fopen(path, "w");
 
   if ( !f )
-    return false;
+    return 0;
 
   calfSaveMatrix2Dr(M, rows, columns, f);
 
   fclose(f);
 
-  return true;
+  return 1;
 }

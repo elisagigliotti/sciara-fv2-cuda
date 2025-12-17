@@ -1,6 +1,7 @@
 #include "Sciara.h"
 #include "cal2DBuffer.h"
 #include "string.h"
+#include <stdint.h>
 
 void allocateSubstates(Sciara *sciara)
 {
@@ -10,15 +11,15 @@ void allocateSubstates(Sciara *sciara)
   sciara->substates->Sh_next  = new (std::nothrow) double[size];
   sciara->substates->ST       = new (std::nothrow) double[size];
   sciara->substates->ST_next  = new (std::nothrow) double[size];
-  sciara->substates->Mf       = new (std::nothrow) double[size * NUMBER_OF_OUTFLOWS];
+  sciara->substates->Sf       = new (std::nothrow) double[size * NUMBER_OF_OUTFLOWS];
 //sciara->substates->Mv       = new (std::nothrow)    int[sciara->domain->rows*sciara->domain->cols];
 	// allocate remaining arrays
-	sciara->substates->Mb       = new (std::nothrow)   bool[size];
+	sciara->substates->Mb       = new (std::nothrow) uint8_t[size];
 	sciara->substates->Mh_solid = new (std::nothrow) double[size];
 
   // check allocations
   if (!sciara->substates->Sz || !sciara->substates->Sh || !sciara->substates->Sh_next ||
-    !sciara->substates->ST || !sciara->substates->ST_next || !sciara->substates->Mf || !sciara->substates->Mb || !sciara->substates->Mh_solid)
+    !sciara->substates->ST || !sciara->substates->ST_next || !sciara->substates->Sf || !sciara->substates->Mb || !sciara->substates->Mh_solid)
   {
     fprintf(stderr, "Memory allocation failed in allocateSubstates (rows=%d cols=%d)\n", sciara->domain->rows, sciara->domain->cols);
     exit(EXIT_FAILURE);
@@ -29,8 +30,8 @@ void allocateSubstates(Sciara *sciara)
   memset(sciara->substates->Sh_next, 0, sizeof(double) * size);
   memset(sciara->substates->ST, 0, sizeof(double) * size);
   memset(sciara->substates->ST_next, 0, sizeof(double) * size);
-  memset(sciara->substates->Mf, 0, sizeof(double) * size * NUMBER_OF_OUTFLOWS);
-  memset(sciara->substates->Mb, 0, sizeof(bool) * size);
+  memset(sciara->substates->Sf, 0, sizeof(double) * size * NUMBER_OF_OUTFLOWS);
+  memset(sciara->substates->Mb, 0, sizeof(uint8_t) * size);
   memset(sciara->substates->Mh_solid, 0, sizeof(double) * size);
 }
 
@@ -41,7 +42,7 @@ void deallocateSubstates(Sciara *sciara)
   if(sciara->substates->Sh_next)  delete[] sciara->substates->Sh_next;
 	if(sciara->substates->ST)       delete[] sciara->substates->ST;
   if(sciara->substates->ST_next)  delete[] sciara->substates->ST_next;
-	if(sciara->substates->Mf)       delete[] sciara->substates->Mf;
+	if(sciara->substates->Sf)       delete[] sciara->substates->Sf;
 //if(sciara->substates->Mv)       delete[] sciara->substates->Mv;
 	if(sciara->substates->Mb)       delete[] sciara->substates->Mb;
 	if(sciara->substates->Mh_solid) delete[] sciara->substates->Mh_solid;
@@ -133,25 +134,25 @@ void makeBorder(Sciara *sciara)
 	i = 0;
 	for (j = 0; j < sciara->domain->cols; j++)
 		if (calGetMatrixElement(sciara->substates->Sz, sciara->domain->cols, i, j) >= 0)
-			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, true);
+			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, 1);
 
   // last row
 	i = sciara->domain->rows - 1;
 	for (j = 0; j < sciara->domain->cols; j++)
 		if (calGetMatrixElement(sciara->substates->Sz, sciara->domain->cols, i, j) >= 0)
-			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, true);
+			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, 1);
 
   // first column
 	j = 0;
 	for (i = 0; i < sciara->domain->rows; i++)
 		if (calGetMatrixElement(sciara->substates->Sz, sciara->domain->cols, i, j) >= 0)
-			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, true);
+			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, 1);
   
   // last column
 	j = sciara->domain->cols - 1;
 	for (i = 0; i < sciara->domain->rows; i++)
 		if (calGetMatrixElement(sciara->substates->Sz, sciara->domain->cols, i, j) >= 0)
-			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, true);
+			calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, 1);
 	
   // the rest
 	for (int i = 1; i < sciara->domain->rows - 1; i++)
@@ -160,7 +161,7 @@ void makeBorder(Sciara *sciara)
 				for (int k = 1; k < MOORE_NEIGHBORS; k++)
 					if (calGetMatrixElement(sciara->substates->Sz, sciara->domain->cols, i+sciara->X->Xi[k], j+sciara->X->Xj[k]) < 0)
           {
-			      calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, true);
+			      calSetMatrixElement(sciara->substates->Mb, sciara->domain->cols, i, j, 1);
 						break;
 					}
 			}

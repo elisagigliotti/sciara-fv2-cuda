@@ -8,10 +8,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 //---------------------------------------------------------------------------
 // Autosave state variables
-extern bool storing;		    // if true, automatic saving is enabled
+extern uint8_t storing;		    // if 1 (true), automatic saving is enabled
 extern int storing_step;    // every `storing_step` steps the configuration is saved
 extern char storing_path[]; // path where the configuration is saved
 extern struct TGISInfo gis_info_Sz;

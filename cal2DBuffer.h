@@ -26,11 +26,11 @@ void calSetActiveCellsBuffer2Dr(double* M, double value,struct CALModel2D* ca2D)
 
 //#include "calCommon.h"
 //#include cal2D.h
-
+#include <stdint.h>
 
 /*! \brief Allocates a byte linearized matrix.
 */
-bool* calAllocBuffer2Db(int rows, int columns);
+uint8_t* calAllocBuffer2Db(int rows, int columns);
 
 /*! \brief Allocates an int linearized matrix.
 */
@@ -44,7 +44,7 @@ double* calAllocBuffer2Dr(int rows, int columns);
 
 /*! \brief Deletes the memory associated to a byte linearized matrix.
 */
-void calDeleteBuffer2Db(bool* M);
+void calDeleteBuffer2Db(uint8_t* M);
 
 /*! \brief Deletes the memory associated to an int linearized matrix.
 */
@@ -58,7 +58,7 @@ void calDeleteBuffer2Dr(double* M);
 
 /*! \brief Byte linearized matrix copy function.
 */
-void calCopyBuffer2Db(bool* M_src, bool* M_dest, int rows, int columns);
+void calCopyBuffer2Db(uint8_t* M_src, uint8_t* M_dest, int rows, int columns);
 
 /*! \brief Int linearized matrix copy function.
 */
@@ -72,7 +72,7 @@ void calCopyBuffer2Dr(double* M_src, double* M_dest, int rows, int columns);
 
 /*! \brief Byte linearized matrix copy function.
 */
-void calAddBuffer2Db(bool* M_op1, bool* M_op2,  bool* M_dest, int rows, int columns);
+void calAddBuffer2Db(uint8_t* M_op1, uint8_t* M_op2,  uint8_t* M_dest, int rows, int columns);
 
 /*! \brief Int linearized matrix copy function.
 */
@@ -86,7 +86,7 @@ void calAddBuffer2Dr(double* M_op1, double* M_op2,  double* M_dest, int rows, in
 
 /*! \brief Byte linearized matrix subtract function.
 */
-void calSubtractBuffer2Db(bool* M_op1, bool* M_op2,  bool* M_dest, int rows, int columns);
+void calSubtractBuffer2Db(uint8_t* M_op1, uint8_t* M_op2,  uint8_t* M_dest, int rows, int columns);
 
 /*! \brief Int linearized matrix subtract function.
 */
@@ -100,7 +100,7 @@ void calSubtractBuffer2Dr(double* M_op1, double* M_op2,  double* M_dest, int row
 
 /*! \brief Sets a byte matrix to a constant value.
 */
-void calSetBuffer2Db(bool* M, int rows, int columns, bool value);
+void calSetBuffer2Db(uint8_t* M, int rows, int columns, uint8_t value);
 
 /*! \brief Sets an int matrix to a constant value.
 */

@@ -1,6 +1,7 @@
 #ifndef vent_h
 #define vent_h
 
+#include <stdint.h>
 #include <stdio.h>
 #include <vector>
 using std::vector;
@@ -56,11 +57,11 @@ public:
 	void set_vent_id(int id) {
 		_vent_id = id;
 	}
-	bool setEmissionRate(vector<TEmissionRate> er_vec, int id) {
-		bool found = false;
+	uint8_t setEmissionRate(vector<TEmissionRate> er_vec, int id) {
+		uint8_t found = 0;
 		for (unsigned int i = 0; i < er_vec.size(); i++)
 			if (er_vec[i].vent_id() == id) {
-				found = true;
+				found = 1;
 				_emission_rate = er_vec[i].emission_rate();
 			}
 		return found;

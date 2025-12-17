@@ -2,5 +2,6 @@
 *.o
 *.swp
 *output*
+sciara_cuda
 sciara_omp
 sciara_serial

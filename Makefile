@@ -34,7 +34,7 @@ SERIAL = sciara_serial
 OMP = sciara_omp
 CUDA = sciara_cuda
 
-default:$(OMP)
+default:$(CUDA)
 
 $(SERIAL): *.cpp 
 	$(CPPC) $^ -o $@ -O2
@@ -51,7 +51,7 @@ $(CUDA): *.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo
 #############
 .PHONY: run run_serial run_omp run_cuda
 
-run: run_omp
+run: run_cuda
 
 run_serial:
 	./$(SERIAL) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)

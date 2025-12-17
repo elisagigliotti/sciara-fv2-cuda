@@ -1,6 +1,7 @@
 #include "Sciara.h"
 #include "io.h"
 #include "util.hpp"
+#include <stdint.h>
 
 // ----------------------------------------------------------------------------
 // I/O parameters used to index argv[]
@@ -46,15 +47,14 @@ double emitLava(Sciara *sciara) {
 }
 
 void outflows( int i, int j, Sciara *sciara) {
-  bool eliminated[MOORE_NEIGHBORS];
+  uint8_t eliminated[MOORE_NEIGHBORS];
   double z[MOORE_NEIGHBORS];
   double h[MOORE_NEIGHBORS];
   double H[MOORE_NEIGHBORS];
   double theta[MOORE_NEIGHBORS];
   double w[MOORE_NEIGHBORS];  // Distances between central and adjecent cells
   double Pr[MOORE_NEIGHBORS]; // Relaiation rate arraj
-  double f[MOORE_NEIGHBORS];
-  bool loop;
+  uint8_t loop;
   int counter;
   double sz0, sz, T, avg, rr, hc;
 
@@ -81,24 +81,24 @@ void outflows( int i, int j, Sciara *sciara) {
 
   H[0] = z[0];
   theta[0] = 0;
-  eliminated[0] = false;
+  eliminated[0] = 0;
   for (int k = 1; k < MOORE_NEIGHBORS; k++)
     if (z[0] + h[0] > z[k] + h[k])
     {
       H[k] = z[k] + h[k];
       theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
-      eliminated[k] = false;
+      eliminated[k] = 0;
     }
     else
     {
       // H[k] = 0;
       // theta[k] = 0;
-      eliminated[k] = true;
+      eliminated[k] = 1;
     }
 
   do
   {
-    loop = false;
+    loop = 0;
     avg = h[0];
     counter = 0;
     for (int k = 0; k < MOORE_NEIGHBORS; k++)
@@ -112,16 +112,16 @@ void outflows( int i, int j, Sciara *sciara) {
     for (int k = 0; k < MOORE_NEIGHBORS; k++)
       if (!eliminated[k] && avg <= H[k])
       {
-        eliminated[k] = true;
-        loop = true;
+        eliminated[k] = 1;
+        loop = 1;
       }
   } while (loop);
 
   for (int k = 1; k < MOORE_NEIGHBORS; k++)
     if (!eliminated[k] && h[0] > hc * cos(theta[k]))
-      BUF_SET(sciara->substates->Mf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, Pr[k] * (avg - H[k]));
+      BUF_SET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, Pr[k] * (avg - H[k]));
     else
-      BUF_SET(sciara->substates->Mf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, 0.0);
+      BUF_SET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, 0.0);
 }
 
 void massBalance(int i, int j, Sciara *sciara) {
@@ -137,10 +137,10 @@ void massBalance(int i, int j, Sciara *sciara) {
   for (int n = 1; n < MOORE_NEIGHBORS; n++)
   {
     T_in = GET(sciara->substates->ST, sciara->domain->cols, i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
-    h_in = BUF_GET(sciara->substates->Mf, sciara->domain->rows, 
+    h_in = BUF_GET(sciara->substates->Sf, sciara->domain->rows, 
         sciara->domain->cols, inflowsIndices[n - 1], i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
 
-    h_out = BUF_GET(sciara->substates->Mf, sciara->domain->rows, sciara->domain->cols, n - 1, i, j);
+    h_out = BUF_GET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, n - 1, i, j);
 
     h_next += h_in - h_out;
     T_next += (h_in * T_in - h_out * T);
@@ -165,7 +165,7 @@ void temperatureDrop(int i, int j, Sciara *sciara) {
   double h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
   double T = GET(sciara->substates->ST, sciara->domain->cols, i, j);
 
-  if (h > 0 && GET(sciara->substates->Mb, sciara->domain->cols, i, j) == false)
+  if (h > 0 && GET(sciara->substates->Mb, sciara->domain->cols, i, j) == 0)
   {
     aus = 1.0 + (3 * pow(T, 3.0) * sciara->parameters->Pepsilon * sciara->parameters->Psigma * sciara->parameters->Pclock * sciara->parameters->Pcool) / (sciara->parameters->Prho * sciara->parameters->Pcv * h * sciara->parameters->Pac);
     nT = T / pow(aus, 1.0 / 3.0);

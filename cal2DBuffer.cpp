@@ -21,13 +21,13 @@
  */
 
 #include "cal2DBuffer.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 
-
-bool* calAllocBuffer2Db(int rows, int columns) {
-    return (bool*)malloc(sizeof(bool)*rows*columns);
+uint8_t* calAllocBuffer2Db(int rows, int columns) {
+    return (uint8_t*)malloc(sizeof(uint8_t)*rows*columns);
 }
 int* calAllocBuffer2Di(int rows, int columns) {
     return (int*)malloc(sizeof(int)*rows*columns);
@@ -38,7 +38,7 @@ double* calAllocBuffer2Dr(int rows, int columns) {
 
 
 
-void calDeleteBuffer2Db(bool* M) {
+void calDeleteBuffer2Db(uint8_t* M) {
     free(M);
 }
 void calDeleteBuffer2Di(int* M) {
@@ -50,9 +50,9 @@ void calDeleteBuffer2Dr(double* M) {
 
 
 
-void calCopyBuffer2Db(bool* M_src, bool* M_dest, int rows, int columns)
+void calCopyBuffer2Db(uint8_t* M_src, uint8_t* M_dest, int rows, int columns)
 {
-    memcpy(M_dest, M_src, sizeof(bool)*rows*columns);
+    memcpy(M_dest, M_src, sizeof(uint8_t)*rows*columns);
 }
 void calCopyBuffer2Di(int* M_src, int* M_dest, int rows, int columns)
 {
@@ -64,7 +64,7 @@ void calCopyBuffer2Dr(double* M_src, double* M_dest, int rows, int columns)
 }
 
 
-void calAddBuffer2Db(bool* M_op1, bool* M_op2,  bool* M_dest, int rows, int columns) {
+void calAddBuffer2Db(uint8_t* M_op1, uint8_t* M_op2,  uint8_t* M_dest, int rows, int columns) {
     int size = rows * columns;
     int i;
 
@@ -88,7 +88,7 @@ void calAddBuffer2Dr(double* M_op1, double* M_op2,  double* M_dest, int rows, in
 
 
 
-void calSubtractBuffer2Db(bool* M_op1, bool* M_op2,  bool* M_dest, int rows, int columns) {
+void calSubtractBuffer2Db(uint8_t* M_op1, uint8_t* M_op2,  uint8_t* M_dest, int rows, int columns) {
     int size = rows * columns;
     int i;
 
@@ -112,9 +112,9 @@ void calSubtractBuffer2Dr(double* M_op1, double* M_op2,  double* M_dest, int row
 
 
 
-void calSetBuffer2Db(bool* M, int rows, int columns, bool value)
+void calSetBuffer2Db(uint8_t* M, int rows, int columns, uint8_t value)
 {
-    memset(M, value, sizeof(bool)*rows*columns);
+    memset(M, value, sizeof(uint8_t)*rows*columns);
 }
 void calSetBuffer2Di(int* M, int rows, int columns, int value)
 {

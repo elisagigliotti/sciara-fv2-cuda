@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "configurationPathLib.h"
+#include <stdint.h>
 
 
 char * strrev (char * string)
@@ -75,7 +76,7 @@ int GetStepFromConfigurationFile(char config_file_path[])
   return atoi(step_str);
 }
 //---------------------------------------------------------------------------
-bool ConfigurationFileSavingPath(char config_file_path[], int step, char const * name, char const * suffix, char file_path[])
+uint8_t ConfigurationFileSavingPath(char config_file_path[], int step, char const * name, char const * suffix, char file_path[])
 {
   char p[32];                         // string containing the step
   char ps[] = "000000000000";         // 12-digit string to contain the calculation step (step)
@@ -88,7 +89,7 @@ bool ConfigurationFileSavingPath(char config_file_path[], int step, char const *
     int lp = strlen (p);              // compute length of string p
     int lps = strlen (ps);            // compute length of string ps
     if (lps < lp)                     // check
-      return false;
+      return 0;
     ps[lps-lp] = '\0';                // shorten ps so it can contain p
     strcat(ps, p);                    // ps = ps + p. e.g.: ps = "000000000345"
     strcat(file_path, ps);            // file_path = file_path + ps. e.g.: "c:\\simulazioni\\curti_000000000345"
@@ -102,6 +103,6 @@ bool ConfigurationFileSavingPath(char config_file_path[], int step, char const *
 
   strcat(file_path, suffix);          //file_path = file_path + ."asc". Es: "c:\\simulazioni\\curti_000000000345_Morphology.stt"
 
-  return true;
+  return 1;
 }
 //---------------------------------------------------------------------------

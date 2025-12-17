@@ -24,13 +24,14 @@
 #define cal2DBufferIO_h
 
 //#include <OpenCAL/calCommon.h>
+#include <stdint.h>
 #include <stdio.h>
 
 
 
 /*! \brief Loads a byte matrix from file.
 */
-void calfLoadMatrix2Db(bool* M, int rows, int columns, FILE* f);
+void calfLoadMatrix2Db(uint8_t* M, int rows, int columns, FILE* f);
 
 /*! \brief Loads an int matrix from file.
 */
@@ -44,21 +45,21 @@ void calfLoadMatrix2Dr(double* M, int rows, int columns, FILE* f);
 
 /*! \brief Loads a byte matrix from file.
 */
-bool calLoadMatrix2Db(bool* M, int rows, int columns, char* path);
+uint8_t calLoadMatrix2Db(uint8_t* M, int rows, int columns, char* path);
 
 /*! \brief Loads an int matrix from file.
 */
-bool calLoadMatrix2Di(int* M, int rows, int columns, char* path);
+uint8_t calLoadMatrix2Di(int* M, int rows, int columns, char* path);
 
 /*! \brief Loads a real (floating point) matrix from file.
 */
-bool calLoadMatrix2Dr(double* M, int rows, int columns, char* path);
+uint8_t calLoadMatrix2Dr(double* M, int rows, int columns, char* path);
 
 
 
 /*! \brief Saves a byte matrix to file.
 */
-void calfSaveMatrix2Db(bool* M, int rows, int columns, FILE* f);
+void calfSaveMatrix2Db(uint8_t* M, int rows, int columns, FILE* f);
 
 /*! \brief Saves an int matrix to file.
 */
@@ -72,15 +73,15 @@ void calfSaveMatrix2Dr(double* M, int rows, int columns, FILE* f);
 
 /*! \brief Saves a byte matrix to file.
 */
-bool calSaveMatrix2Db(bool* M, int rows, int columns, char* path);
+uint8_t calSaveMatrix2Db(uint8_t* M, int rows, int columns, char* path);
 
 /*! \brief Saves a int matrix to file.
 */
-bool calSaveMatrix2Di(int* M, int rows, int columns, char* path);
+uint8_t calSaveMatrix2Di(int* M, int rows, int columns, char* path);
 
 /*! \brief Saves a real (floating point) matrix to file.
 */
-bool calSaveMatrix2Dr(double* M, int rows, int columns, char* path);
+uint8_t calSaveMatrix2Dr(double* M, int rows, int columns, char* path);
 
 
 

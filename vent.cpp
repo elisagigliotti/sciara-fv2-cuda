@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,7 +48,7 @@ void removeLastVent(vector<TVent>& vent)
 
 int loadEmissionRates(FILE *f, unsigned int& emission_time, vector<TEmissionRate>& er_vec, vector<TVent> &vent)
 {
-  bool ok;
+  uint8_t ok;
   char str[255];
 
   if (er_vec.size() > 0)
@@ -77,12 +78,12 @@ int loadEmissionRates(FILE *f, unsigned int& emission_time, vector<TEmissionRate
       if (atoi(str) < 0)
         return EMISSION_RATE_FILE_ERROR;
 
-      ok = false;
+      ok = 0;
       for (unsigned int i=0; i<vent.size(); i++)
         if (vent[i].vent_id() == atoi(str))
         {
           er.set_vent_id(atoi(str));
-          ok = true;
+          ok = 1;
           break;
         }
       if (!ok)
@@ -119,10 +120,10 @@ done:
   for (unsigned int i=0; i<vent.size(); i++)
     for (unsigned int j=0; j<er_vec.size(); j++)
     {
-      ok = false;
+      ok = 0;
       if (vent[i].vent_id() == er_vec[j].vent_id())
       {
-        ok = true;
+        ok = 1;
         break;
       }
     }
@@ -134,7 +135,6 @@ done:
 
 int loadOneEmissionRates(FILE *f, unsigned int vent_id, vector<TEmissionRate>& er_vec)
 {
-  //bool ok;
   char str[255];
 
   TEmissionRate er;
