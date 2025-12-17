@@ -30,32 +30,38 @@ THICKNESS_THRESHOLD=1.0#resulting in 16000 steps
 # COMPILATION #
 ###############
 
-EXEC_CUDA = sciara_cuda
-EXEC_OMP = sciara_omp
-EXEC_SERIAL = sciara_serial
+SERIAL = sciara_serial
+OMP = sciara_omp
+CUDA = sciara_cuda
 
-default:cpu
+default:$(OMP)
 
-cpu:
-	$(CPPC) *.cpp -o $(EXEC_SERIAL) -O2
-	$(CPPC) *.cpp -o $(EXEC_OMP) -fopenmp -O2
+$(SERIAL): *.cpp 
+	$(CPPC) $^ -o $@ -O2
 
-cuda:
-	nvcc *.cpp -o $(EXEC_CUDA) -O2
+$(OMP): *.cpp 
+	$(CPPC) $^ -o $@ -fopenmp -O2
+
+$(CUDA): *.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
+	nvcc $^ -o $@ -O2
+
 
 #############
 # EXECUTION #
 #############
+.PHONY: run run_serial run_omp run_cuda
 
-run_cuda:
-	./$(EXEC_CUDA) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
+run: run_omp
+
+run_serial:
+	./$(SERIAL) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
 
 THREADS = 8
 run_omp:
-	OMP_NUM_THREADS=$(THREADS) ./$(EXEC_OMP) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
+	OMP_NUM_THREADS=$(THREADS) ./$(OMP) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
 
-run:
-	./$(EXEC_SERIAL) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
+run_cuda:
+	./$(CUDA) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
 
 
 ############
@@ -63,7 +69,7 @@ run:
 ############
 
 clean:
-	rm -f $(EXEC_OMP) $(EXEC_SERIAL) *.o *output*
+	rm -f $(SERIAL) $(OMP) $(CUDA) *.o *output*
 
 wipe:
 	rm -f *.o *output*
