@@ -328,7 +328,7 @@ int loadConfiguration(char const *path, Sciara* sciara)
 
   // open the SolidifiedLavaThickness file
   ConfigurationFilePath((char*)path, "SolidifiedLavaThickness", ".asc", configuration_path);
-  loadAlreadyAllocatedMap(configuration_path, sciara->substates->Mhs, NULL, sciara->domain->cols, sciara->domain->rows);
+  loadAlreadyAllocatedMap(configuration_path, sciara->substates->Mh_solid, NULL, sciara->domain->cols, sciara->domain->rows);
 
   // Set the step based on the .cfg filename and update the status bar
   sciara->simulation->step = GetStepFromConfigurationFile((char*)path);
@@ -378,7 +378,7 @@ int saveConfiguration(char const *path, Sciara* sciara)
 
   // open the SolidifiedLavaThickness file
   ConfigurationFileSavingPath((char*)path, sciara->simulation->step, "SolidifiedLavaThickness", ".asc", s);
-  saveMatrixr(sciara->substates->Mhs,s,sciara);
+  saveMatrixr(sciara->substates->Mh_solid,s,sciara);
 
   return FILE_OK;
 }

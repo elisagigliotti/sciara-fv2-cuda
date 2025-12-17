@@ -49,7 +49,7 @@ typedef struct
 	double* Mf;		    //Matrix of the ouflows
 	int*    Mv;		    //Matrix of the vents
 	bool*   Mb;		    //Matrix of the domain boundaries
-	double* Mhs;	    //Matrix of the solidified lava
+	double* Mh_solid; //Matrix of the solidified lava
 } Substates;
 
 typedef struct

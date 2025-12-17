@@ -24,23 +24,28 @@
 // ----------------------------------------------------------------------------
 double emitLava(Sciara *sciara) {
   int i, j;
-  double h = 0.0, thick = 0.0, emitted = 0.0;
+  double h = 0.0, h_vent = 0.0, emitted = 0.0;
 
   for (size_t k = 0; k < sciara->simulation->vent.size(); k++) {
     i = sciara->simulation->vent[k].y();
     j = sciara->simulation->vent[k].x();
     h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
-    thick = sciara->simulation->vent[k].thickness(sciara->simulation->elapsed_time, sciara->parameters->Pclock, sciara->simulation->emission_time, sciara->parameters->Pac);
+    h_vent = sciara->simulation->vent[k].thickness(
+        sciara->simulation->elapsed_time, 
+        sciara->parameters->Pclock, 
+        sciara->simulation->emission_time, 
+        sciara->parameters->Pac);
 
-    SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + thick);
+    SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + h_vent);
     SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTvent);
 
-    emitted += thick;
+    emitted += h_vent;
   }
+
   return emitted;
 }
 
-void computeOutflows( int i, int j, Sciara *sciara) {
+void outflows( int i, int j, Sciara *sciara) {
   bool eliminated[MOORE_NEIGHBORS];
   double z[MOORE_NEIGHBORS];
   double h[MOORE_NEIGHBORS];
@@ -121,39 +126,40 @@ void computeOutflows( int i, int j, Sciara *sciara) {
 
 void massBalance(int i, int j, Sciara *sciara) {
   const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
-  double inFlow;
-  double outFlow;
-  double neigh_t;
-  double initial_h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
-  double initial_t = GET(sciara->substates->ST, sciara->domain->cols, i, j);
-  double h_next = initial_h;
-  double t_next = initial_h * initial_t;
+  double T_in;
+  double h_in;
+  double h_out;
+  double h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
+  double T = GET(sciara->substates->ST, sciara->domain->cols, i, j);
+  double h_next = h;
+  double T_next = h * T;
 
   for (int n = 1; n < MOORE_NEIGHBORS; n++)
   {
-    neigh_t = GET(sciara->substates->ST, sciara->domain->cols, i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
-    inFlow = BUF_GET(sciara->substates->Mf, sciara->domain->rows, sciara->domain->cols, inflowsIndices[n - 1], i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
+    T_in = GET(sciara->substates->ST, sciara->domain->cols, i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
+    h_in = BUF_GET(sciara->substates->Mf, sciara->domain->rows, 
+        sciara->domain->cols, inflowsIndices[n - 1], i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
 
-    outFlow = BUF_GET(sciara->substates->Mf, sciara->domain->rows, sciara->domain->cols, n - 1, i, j);
+    h_out = BUF_GET(sciara->substates->Mf, sciara->domain->rows, sciara->domain->cols, n - 1, i, j);
 
-    h_next += inFlow - outFlow;
-    t_next += (inFlow * neigh_t - outFlow * initial_t);
+    h_next += h_in - h_out;
+    T_next += (h_in * T_in - h_out * T);
   }
 
   if (h_next > 0)
   {
-    t_next /= h_next;
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, t_next);
+    T_next /= h_next;
+    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T_next);
     SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h_next);
   }
   else
   {
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, initial_t);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, initial_h);
+    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T);
+    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h);
   }
 }
 
-void computeNewTemperatureAndSolidification(int i, int j, Sciara *sciara) {
+void temperatureDrop(int i, int j, Sciara *sciara) {
   double nT, aus;
   double z = GET(sciara->substates->Sz, sciara->domain->cols, i, j);
   double h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
@@ -171,7 +177,7 @@ void computeNewTemperatureAndSolidification(int i, int j, Sciara *sciara) {
       SET(sciara->substates->Sz, sciara->domain->cols, i, j, z + h);
       SET(sciara->substates->Sh, sciara->domain->cols, i, j, 0.0);
       SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTsol);
-      SET(sciara->substates->Mhs, sciara->domain->cols, i, j, GET(sciara->substates->Mhs, sciara->domain->cols, i, j) + h);
+      SET(sciara->substates->Mh_solid, sciara->domain->cols, i, j, GET(sciara->substates->Mh_solid, sciara->domain->cols, i, j) + h);
     }
   }
 }
@@ -221,7 +227,10 @@ int main(int argc, char **argv)
 
   int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
   double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
-  while ((max_steps > 0 && sciara->simulation->step < max_steps) || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || (total_current_lava == -1 || total_current_lava > thickness_threshold))
+  while (
+      (max_steps > 0 && sciara->simulation->step < max_steps) || 
+      (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || 
+      (total_current_lava == -1 || total_current_lava > thickness_threshold))
   {
     sciara->simulation->elapsed_time += sciara->parameters->Pclock;
     sciara->simulation->step++;
@@ -229,11 +238,11 @@ int main(int argc, char **argv)
     // emitLava function (DO NOT PARALLELIZE IT) and update the Sh and ST state variables
     double emitted_sum = emitLava(sciara); // updates: Sh, ST, Sh_next, ST_next
 
-    // Apply the computeOutflows kernel to the whole domain
+    // Apply the outflows kernel to the whole domain
 #pragma omp parallel for
     for (int i = i_start; i < i_end; i++)
       for (int j = j_start; j < j_end; j++)
-        computeOutflows(i, j, sciara);
+        outflows(i, j, sciara);
 
     // Apply the massBalance mass balance kernel to the whole domain and update the Sh and ST state variables
 #pragma omp parallel for
@@ -243,14 +252,13 @@ int main(int argc, char **argv)
     swap(sciara->substates->Sh, sciara->substates->Sh_next);
     swap(sciara->substates->ST, sciara->substates->ST_next);
 
-    // Apply the computeNewTemperatureAndSolidification kernel to the whole domain
+    // Apply the temperatureDrop kernel to the whole domain
 #pragma omp parallel for
     for (int i = i_start; i < i_end; i++)
       for (int j = j_start; j < j_end; j++)
-        computeNewTemperatureAndSolidification(i, j, sciara);
+        temperatureDrop(i, j, sciara);
 
     // Apply the boundaryConditions kernel to the whole domain and update the Sh and ST state variables
-    // NOTE that for the Mt Etna's 2006 simulation you can simply comment it since the flow does not reach the boundary!
 #pragma omp parallel for
     for (int i = i_start; i < i_end; i++)
       for (int j = j_start; j < j_end; j++)

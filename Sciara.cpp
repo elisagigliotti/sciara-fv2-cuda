@@ -4,21 +4,21 @@
 
 void allocateSubstates(Sciara *sciara)
 {
-    size_t size = (size_t)sciara->domain->rows * (size_t)sciara->domain->cols;
-    sciara->substates->Sz       = new (std::nothrow) double[size];
-    sciara->substates->Sh       = new (std::nothrow) double[size];
-    sciara->substates->Sh_next  = new (std::nothrow) double[size];
-    sciara->substates->ST       = new (std::nothrow) double[size];
-    sciara->substates->ST_next  = new (std::nothrow) double[size];
-    sciara->substates->Mf       = new (std::nothrow) double[size * NUMBER_OF_OUTFLOWS];
+  size_t size = (size_t)sciara->domain->rows * (size_t)sciara->domain->cols;
+  sciara->substates->Sz       = new (std::nothrow) double[size];
+  sciara->substates->Sh       = new (std::nothrow) double[size];
+  sciara->substates->Sh_next  = new (std::nothrow) double[size];
+  sciara->substates->ST       = new (std::nothrow) double[size];
+  sciara->substates->ST_next  = new (std::nothrow) double[size];
+  sciara->substates->Mf       = new (std::nothrow) double[size * NUMBER_OF_OUTFLOWS];
 //sciara->substates->Mv       = new (std::nothrow)    int[sciara->domain->rows*sciara->domain->cols];
 	// allocate remaining arrays
 	sciara->substates->Mb       = new (std::nothrow)   bool[size];
-	sciara->substates->Mhs      = new (std::nothrow) double[size];
+	sciara->substates->Mh_solid = new (std::nothrow) double[size];
 
   // check allocations
   if (!sciara->substates->Sz || !sciara->substates->Sh || !sciara->substates->Sh_next ||
-    !sciara->substates->ST || !sciara->substates->ST_next || !sciara->substates->Mf || !sciara->substates->Mb || !sciara->substates->Mhs)
+    !sciara->substates->ST || !sciara->substates->ST_next || !sciara->substates->Mf || !sciara->substates->Mb || !sciara->substates->Mh_solid)
   {
     fprintf(stderr, "Memory allocation failed in allocateSubstates (rows=%d cols=%d)\n", sciara->domain->rows, sciara->domain->cols);
     exit(EXIT_FAILURE);
@@ -31,7 +31,7 @@ void allocateSubstates(Sciara *sciara)
   memset(sciara->substates->ST_next, 0, sizeof(double) * size);
   memset(sciara->substates->Mf, 0, sizeof(double) * size * NUMBER_OF_OUTFLOWS);
   memset(sciara->substates->Mb, 0, sizeof(bool) * size);
-  memset(sciara->substates->Mhs, 0, sizeof(double) * size);
+  memset(sciara->substates->Mh_solid, 0, sizeof(double) * size);
 }
 
 void deallocateSubstates(Sciara *sciara)
@@ -44,7 +44,7 @@ void deallocateSubstates(Sciara *sciara)
 	if(sciara->substates->Mf)       delete[] sciara->substates->Mf;
 //if(sciara->substates->Mv)       delete[] sciara->substates->Mv;
 	if(sciara->substates->Mb)       delete[] sciara->substates->Mb;
-	if(sciara->substates->Mhs)      delete[] sciara->substates->Mhs;
+	if(sciara->substates->Mh_solid) delete[] sciara->substates->Mh_solid;
 }
 
 void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2)
