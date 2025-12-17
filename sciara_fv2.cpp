@@ -34,8 +34,6 @@ double emitLava(Sciara *sciara) {
 
     SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + thick);
     SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTvent);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h + thick);
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, sciara->parameters->PTvent);
 
     emitted += thick;
   }
@@ -167,19 +165,12 @@ void computeNewTemperatureAndSolidification(int i, int j, Sciara *sciara) {
     nT = T / pow(aus, 1.0 / 3.0);
 
     if (nT > sciara->parameters->PTsol) // no solidification
-    {
       SET(sciara->substates->ST, sciara->domain->cols, i, j, nT);
-      SET(sciara->substates->ST_next, sciara->domain->cols, i, j, nT);
-    }
     else // solidification
     {
       SET(sciara->substates->Sz, sciara->domain->cols, i, j, z + h);
       SET(sciara->substates->Sh, sciara->domain->cols, i, j, 0.0);
       SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTsol);
-
-      SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, 0.0);
-      SET(sciara->substates->ST_next, sciara->domain->cols, i, j, sciara->parameters->PTsol);
-
       SET(sciara->substates->Mhs, sciara->domain->cols, i, j, GET(sciara->substates->Mhs, sciara->domain->cols, i, j) + h);
     }
   }
@@ -189,14 +180,18 @@ void boundaryConditions(int i, int j, Sciara *sciara) {
   if (GET(sciara->substates->Mb, sciara->domain->cols, i, j)) {
     SET(sciara->substates->Sh, sciara->domain->cols, i, j, 0.0);
     SET(sciara->substates->ST, sciara->domain->cols, i, j, 0.0);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, 0.0);
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, 0.0);
   }
 }
 
 // ----------------------------------------------------------------------------
 // Function main()
 // ----------------------------------------------------------------------------
+void swap(double *&ptr1, double *&ptr2) {
+  double *tmp = ptr1;
+  ptr1 = ptr2;
+  ptr2 = tmp;
+}
+
 int main(int argc, char **argv)
 {
   Sciara *sciara;
@@ -245,8 +240,8 @@ int main(int argc, char **argv)
     for (int i = i_start; i < i_end; i++)
       for (int j = j_start; j < j_end; j++)
         massBalance(i, j, sciara);
-    memcpy(sciara->substates->Sh, sciara->substates->Sh_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
-    memcpy(sciara->substates->ST, sciara->substates->ST_next, sizeof(double) * sciara->domain->rows * sciara->domain->cols);
+    swap(sciara->substates->Sh, sciara->substates->Sh_next);
+    swap(sciara->substates->ST, sciara->substates->ST_next);
 
     // Apply the computeNewTemperatureAndSolidification kernel to the whole domain
 #pragma omp parallel for
