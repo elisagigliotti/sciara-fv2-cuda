@@ -194,14 +194,6 @@ void boundaryConditions(int i, int j, Sciara *sciara) {
   }
 }
 
-double reduceAdd(int r, int c, double *buffer) {
-  double sum = 0.0;
-  for (int i = 0; i < r; i++)
-    for (int j = 0; j < c; j++)
-      sum += GET(buffer, c, i, j);
-  return sum;
-}
-
 // ----------------------------------------------------------------------------
 // Function main()
 // ----------------------------------------------------------------------------
@@ -269,9 +261,12 @@ int main(int argc, char **argv)
       for (int j = j_start; j < j_end; j++)
         boundaryConditions(i, j, sciara);
 
-    // Global reduction
-    if (sciara->simulation->step % reduceInterval == 0)
-      total_current_lava = reduceAdd(sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh);
+    if (sciara->simulation->step % reduceInterval == 0) {
+      total_current_lava = 0.0;
+#pragma omp parallel for reduction(+:total_current_lava)
+      for (int c = 0; c < sciara->domain->rows*sciara->domain->cols; c++)
+        total_current_lava += sciara->substates->Sh[c];
+    }
   }
 
   double cl_time = static_cast<double>(cl_timer.getTimeMilliseconds()) / 1000.0;
