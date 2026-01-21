@@ -23,9 +23,9 @@
 // ----------------------------------------------------------------------------
 // computing kernels, aka elementary processes in the XCA terminology
 // ----------------------------------------------------------------------------
-double emitLava(Sciara *sciara) {
+void emitLava(Sciara *sciara) {
   int i, j;
-  double h = 0.0, h_vent = 0.0, emitted = 0.0;
+  double h = 0.0, h_vent = 0.0;
 
   for (size_t k = 0; k < sciara->simulation->vent.size(); k++) {
     i = sciara->simulation->vent[k].y();
@@ -39,12 +39,52 @@ double emitLava(Sciara *sciara) {
 
     SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + h_vent);
     SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTvent);
-
-    emitted += h_vent;
   }
-
-  return emitted;
 }
+
+/*
+    set_host_device_emission(host_device_emissions, sciara);
+    emit_lava<<<1, 64>>>(sciara->substates->Sh, sciara->substates->ST, 
+                         host_device_emissions, sciara->simulation->vent.size(), 
+                         sciara->parameters->PTvent, sciara->domain->cols);
+*/
+
+void set_host_device_emission(host_device_localized_emission *host_device_emissions, Sciara *sciara) 
+{
+  for (size_t k = 0; k < sciara->simulation->vent.size(); k++) {
+    host_device_emissions[k].x = sciara->simulation->vent[k].x();
+    host_device_emissions[k].y = sciara->simulation->vent[k].y();
+    host_device_emissions[k].h_vent = sciara->simulation->vent[k].thickness(
+                                                                  sciara->simulation->elapsed_time, 
+                                                                  sciara->parameters->Pclock, 
+                                                                  sciara->simulation->emission_time, 
+                                                                  sciara->parameters->Pac);
+  }
+}
+
+
+__global__ void emit_lava(double *Sh, double *ST, 
+                          host_device_localized_emission *emissions, 
+                          int num_vents, 
+                          double PTvent, int cols) 
+{
+  int i, j;
+  double h, h_vent;
+  
+  for (int k = blockIdx.x * blockDim.x + threadIdx.x; k < num_vents; k += blockDim.x * gridDim.x) 
+  {
+    i = emissions[k].y;
+    j = emissions[k].x;
+
+    h = GET(Sh, cols, i, j);
+    h_vent = emissions[k].h_vent;
+
+    SET(Sh, cols, i, j, h + h_vent);    
+    SET(ST, cols, i, j, PTvent);
+  }
+}
+
+
 
 void outflows( int i, int j, Sciara *sciara) {
   uint8_t eliminated[MOORE_NEIGHBORS];
@@ -207,6 +247,11 @@ int main(int argc, char **argv)
   int max_steps = atoi(argv[MAX_STEPS_ID]);
   loadConfiguration(argv[INPUT_PATH_ID], sciara);
 
+  // Host Device emissions (a C array of host_device_localized_emission structure objects specific to CUDA implementation)
+  host_device_localized_emission *host_device_emissions;
+  cudaMallocManaged(&host_device_emissions, sciara->simulation->vent.size() * sizeof(struct host_device_localized_emission));
+  cudaDeviceSynchronize();
+
   // Domain boundaries and neighborhood
   int i_start = 0, i_end = sciara->domain->rows; // [i_start,i_end[: kernels application range along the rows
   int j_start = 0, j_end = sciara->domain->cols; // [j_start,j_end[: kernels application range along the cols
@@ -236,7 +281,12 @@ int main(int argc, char **argv)
     sciara->simulation->step++;
 
     // emitLava function (DO NOT PARALLELIZE IT) and update the Sh and ST state variables
-    double emitted_sum = emitLava(sciara); // updates: Sh, ST, Sh_next, ST_next
+    //emitLava(sciara); // updates: Sh, ST
+    set_host_device_emission(host_device_emissions, sciara);
+    emit_lava<<<1, 64>>>(sciara->substates->Sh, sciara->substates->ST, 
+                         host_device_emissions, sciara->simulation->vent.size(), 
+                         sciara->parameters->PTvent, sciara->domain->cols);
+    cudaDeviceSynchronize();
 
     // Apply the outflows kernel to the whole domain
 #pragma omp parallel for
@@ -270,10 +320,11 @@ int main(int argc, char **argv)
       for (int c = 0; c < sciara->domain->rows*sciara->domain->cols; c++)
         total_current_lava += sciara->substates->Sh[c];
     }
+
+    if (sciara->simulation->step % 1000 == 0) printf("Step %d\n", sciara->simulation->step);
   }
 
   double cl_time = static_cast<double>(cl_timer.getTimeMilliseconds()) / 1000.0;
-  printf("Step %d\n", sciara->simulation->step);
   printf("Elapsed time [s]: %lf\n", cl_time);
   printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
   printf("Current lava [m]: %lf\n", total_current_lava);
@@ -283,6 +334,8 @@ int main(int argc, char **argv)
 
   printf("Releasing memory...\n");
   finalize(sciara);
+
+  cudaFree(host_device_emissions);
 
   return 0;
 }

@@ -23,7 +23,7 @@
 // ----------------------------------------------------------------------------
 // computing kernels, aka elementary processes in the XCA terminology
 // ----------------------------------------------------------------------------
-double emitLava(Sciara *sciara) {
+void emitLava(Sciara *sciara) {
   int i, j;
   double h = 0.0, h_vent = 0.0, emitted = 0.0;
 
@@ -39,11 +39,7 @@ double emitLava(Sciara *sciara) {
 
     SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + h_vent);
     SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTvent);
-
-    emitted += h_vent;
   }
-
-  return emitted;
 }
 
 void outflows( int i, int j, Sciara *sciara) {
@@ -236,7 +232,7 @@ int main(int argc, char **argv)
     sciara->simulation->step++;
 
     // emitLava function (DO NOT PARALLELIZE IT) and update the Sh and ST state variables
-    double emitted_sum = emitLava(sciara); // updates: Sh, ST, Sh_next, ST_next
+    emitLava(sciara); // updates: Sh, ST
 
     // Apply the outflows kernel to the whole domain
 #pragma omp parallel for

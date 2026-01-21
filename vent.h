@@ -109,4 +109,10 @@ void saveEmissionRates(FILE *f, unsigned int emission_time, vector<TEmissionRate
 void printEmissionRates(unsigned int emission_time, vector<TEmissionRate>& er_vec);
 //---------------------------------------------------------------------------
 
+struct host_device_localized_emission {
+		int x;
+		int y;
+		double h_vent;
+};
+
 #endif
