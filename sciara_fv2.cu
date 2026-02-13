@@ -2,6 +2,7 @@
 #include "io.h"
 #include "util.hpp"
 #include <stdint.h>
+#include <thrust/device_vector.h>
 
 // ----------------------------------------------------------------------------
 // I/O parameters used to index argv[]
@@ -315,12 +316,12 @@ int main(int argc, char **argv)
         boundaryConditions(i, j, sciara);
 
     if (sciara->simulation->step % reduceInterval == 0) {
-      total_current_lava = 0.0;
-#pragma omp parallel for reduction(+:total_current_lava)
-      for (int c = 0; c < sciara->domain->rows*sciara->domain->cols; c++)
-        total_current_lava += sciara->substates->Sh[c];
+      total_current_lava = 
+        thrust::reduce(sciara->substates->Sh, sciara->substates->Sh + sciara->domain->rows * sciara->domain->cols);
+      cudaDeviceSynchronize();
     }
 
+  
     if (sciara->simulation->step % 1000 == 0) printf("Step %d\n", sciara->simulation->step);
   }
 
