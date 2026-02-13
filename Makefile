@@ -43,7 +43,7 @@ $(OMP): *.cpp
 	$(CPPC) $^ -o $@ -fopenmp -O2
 
 $(CUDA): *.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
-	nvcc $^ -o $@ -O2
+	nvcc $^ -o $@ -O2 --disable-warnings
 
 
 #############

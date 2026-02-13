@@ -43,12 +43,6 @@ void emitLava(Sciara *sciara) {
   }
 }
 
-/*
-    set_host_device_emission(host_device_emissions, sciara);
-    emit_lava<<<1, 64>>>(sciara->substates->Sh, sciara->substates->ST, 
-                         host_device_emissions, sciara->simulation->vent.size(), 
-                         sciara->parameters->PTvent, sciara->domain->cols);
-*/
 
 void set_host_device_emission(host_device_localized_emission *host_device_emissions, Sciara *sciara) 
 {
@@ -64,10 +58,13 @@ void set_host_device_emission(host_device_localized_emission *host_device_emissi
 }
 
 
-__global__ void emit_lava(double *Sh, double *ST, 
-                          host_device_localized_emission *emissions, 
-                          int num_vents, 
-                          double PTvent, int cols) 
+__global__ 
+void emit_lava_kernel(
+  double *Sh, 
+  double *ST, 
+  host_device_localized_emission *emissions, 
+  int num_vents, 
+  double PTvent, int cols) 
 {
   int i, j;
   double h, h_vent;
@@ -86,40 +83,64 @@ __global__ void emit_lava(double *Sh, double *ST,
 }
 
 
-
-void outflows(int i, int j, Sciara *sciara)
+__global__
+void outflows_kernel(
+    int rows,
+    int cols,
+    const double* Sh,
+    const double* Sz,
+    const double* ST,
+    double* Sf,
+    const int* Xi,
+    const int* Xj,
+    double a, double b,
+    double c, double d,
+    double Pc)
 {
-    if (GET(sciara->substates->Sh, sciara->domain->cols, i, j) <= 0)
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    int i = blockIdx.y * blockDim.y + threadIdx.y;
+
+    if (i >= rows || j >= cols)
         return;
 
-    const int cols = sciara->domain->cols;
-    const double h0 = GET(sciara->substates->Sh, cols, i, j);
-    const double sz0 = GET(sciara->substates->Sz, cols, i, j);
-    const double T = GET(sciara->substates->ST, cols, i, j);
+    double h0 = Sh[i * cols + j]; //GET2D(Sh, cols, i, j);
+    if (h0 <= 0.0)
+        return;
 
-    const double rr = pow(10.0, sciara->parameters->a + sciara->parameters->b * T);
-    const double hc = pow(10.0, sciara->parameters->c + sciara->parameters->d * T);
-    const double w = sciara->parameters->Pc;
+    double sz0 = Sz[i * cols + j]; //GET2D(Sz, cols, i, j);
+    double T   = ST[i * cols + j]; //GET2D(ST, cols, i, j);
+
+    double rr = pow(10.0, a + b * T);
+    double hc = pow(10.0, c + d * T);
+    double w  = Pc;
 
     double H[MOORE_NEIGHBORS];
-    uint8_t eliminated[MOORE_NEIGHBORS];
+    unsigned char eliminated[MOORE_NEIGHBORS];
 
     H[0] = sz0;
     eliminated[0] = 0;
 
-    const double central_level = sz0 + h0;
+    double central_level = sz0 + h0;
 
+    // --- Primo ciclo ---
     for (int k = 1; k < MOORE_NEIGHBORS; k++)
     {
-        int ni = i + sciara->X->Xi[k];
-        int nj = j + sciara->X->Xj[k];
+        int ni = i + Xi[k];
+        int nj = j + Xj[k];
 
-        double sz = GET(sciara->substates->Sz, cols, ni, nj);
-        double hk = GET(sciara->substates->Sh, cols, ni, nj);
+        // controllo bordi
+        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
+        {
+            eliminated[k] = 1;
+            continue;
+        }
+
+        double sz = Sz[ni * cols + nj]; //GET2D(Sz, cols, ni, nj);
+        double hk = Sh[ni * cols + nj]; //GET2D(Sh, cols, ni, nj);
 
         double z = (k < VON_NEUMANN_NEIGHBORS)
             ? sz
-            : sz0 - (sz0 - sz) / 1.4142135623730951;
+            : sz0 - (sz0 - sz) * 0.7071067811865475;
 
         double neighbor_level = z + hk;
 
@@ -134,7 +155,7 @@ void outflows(int i, int j, Sciara *sciara)
 
     double avg;
     int counter;
-    uint8_t loop;
+    unsigned char loop;
 
     do {
         loop = 0;
@@ -160,94 +181,164 @@ void outflows(int i, int j, Sciara *sciara)
 
     } while (loop);
 
+
     for (int k = 1; k < MOORE_NEIGHBORS; k++)
     {
-        int ni = i + sciara->X->Xi[k];
-        int nj = j + sciara->X->Xj[k];
+        int ni = i + Xi[k];
+        int nj = j + Xj[k];
 
-        double sz = GET(sciara->substates->Sz, cols, ni, nj);
-        double hk = GET(sciara->substates->Sh, cols, ni, nj);
+        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
+            continue;
+
+        double sz = Sz[ni * cols + nj]; //GET2D(Sz, cols, ni, nj);
+        double hk = Sh[ni * cols + nj]; //GET2D(Sh, cols, ni, nj);
 
         double z = (k < VON_NEUMANN_NEIGHBORS)
             ? sz
-            : sz0 - (sz0 - sz) / 1.4142135623730951;
+            : sz0 - (sz0 - sz) * 0.7071067811865475;
 
         double delta = central_level - (z + hk);
-
         double cos_theta = w / sqrt(w * w + delta * delta);
 
         double out = (!eliminated[k] && h0 > hc * cos_theta)
             ? rr * (avg - H[k])
             : 0.0;
 
-        BUF_SET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, out);
+        Sf[(k - 1) * rows * cols + i * cols + j] = out; //SET3D(Sf, rows, cols, k - 1, i, j, out);
     }
 }
 
 
-void massBalance(int i, int j, Sciara *sciara) {
-  const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3, 2, 1, 0, 6, 7, 4, 5};
-  double T_in;
-  double h_in;
-  double h_out;
-  double h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
-  double T = GET(sciara->substates->ST, sciara->domain->cols, i, j);
-  double h_next = h;
-  double T_next = h * T;
+__global__
+void massBalance_kernel(
+    int rows,
+    int cols,
+    const double* Sh,
+    const double* ST,
+    const double* Sf,
+    double* Sh_next,
+    double* ST_next,
+    const int* Xi,
+    const int* Xj)
+{
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    int i = blockIdx.y * blockDim.y + threadIdx.y;
 
-  for (int n = 1; n < MOORE_NEIGHBORS; n++)
-  {
-    T_in = GET(sciara->substates->ST, sciara->domain->cols, i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
-    h_in = BUF_GET(sciara->substates->Sf, sciara->domain->rows, 
-        sciara->domain->cols, inflowsIndices[n - 1], i + sciara->X->Xi[n], j + sciara->X->Xj[n]);
+    if (i >= rows || j >= cols)
+        return;
 
-    h_out = BUF_GET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, n - 1, i, j);
+    // inflow mapping (opposti dei Moore neighbors)
+    const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
 
-    h_next += h_in - h_out;
-    T_next += (h_in * T_in - h_out * T);
-  }
+    double h  = Sh[i * cols + j]; //GET2D(Sh, cols, i, j);
+    double T  = ST[i * cols + j]; //GET2D(ST, cols, i, j);
 
-  if (h_next > 0)
-  {
-    T_next /= h_next;
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T_next);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h_next);
-  }
-  else
-  {
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h);
-  }
+    double h_next = h;
+    double T_next = h * T;
+
+    for (int n = 1; n < MOORE_NEIGHBORS; n++) {
+        int ni = i + Xi[n];
+        int nj = j + Xj[n];
+
+        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
+            continue;
+
+        double T_in = ST[ni * cols + nj]; //GET2D(ST, cols, ni, nj);
+
+        double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj]; //GET3D(Sf, rows, cols, inflowsIndices[n - 1], ni, nj);
+
+        double h_out = Sf[(n - 1) * rows * cols + i * cols + j]; //GET3D(Sf, rows, cols, n - 1, i, j);
+
+        h_next += h_in - h_out;
+        T_next += (h_in * T_in - h_out * T);
+    }
+
+    if (h_next > 0.0) {
+        T_next /= h_next;
+        ST_next[i * cols + j] = T_next; //SET2D(ST_next, cols, i, j, T_next);
+        Sh_next[i * cols + j] = h_next; //SET2D(Sh_next, cols, i, j, h_next);
+    }
+    else {
+        ST_next[i * cols + j] = T; //SET2D(ST_next, cols, i, j, T);
+        Sh_next[i * cols + j] = h; //SET2D(Sh_next, cols, i, j, h);
+    }
 }
 
-void temperatureDrop(int i, int j, Sciara *sciara) {
-  double nT, aus;
-  double z = GET(sciara->substates->Sz, sciara->domain->cols, i, j);
-  double h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
-  double T = GET(sciara->substates->ST, sciara->domain->cols, i, j);
 
-  if (h > 0 && GET(sciara->substates->Mb, sciara->domain->cols, i, j) == 0)
-  {
-    aus = 1.0 + (3 * pow(T, 3.0) * sciara->parameters->Pepsilon * sciara->parameters->Psigma * sciara->parameters->Pclock * sciara->parameters->Pcool) / (sciara->parameters->Prho * sciara->parameters->Pcv * h * sciara->parameters->Pac);
-    nT = T / pow(aus, 1.0 / 3.0);
+__global__
+void temperatureDrop_kernel(
+    int rows,
+    int cols,
+    double* Sz,
+    double* Sh,
+    double* ST,
+    const uint8_t* Mb,
+    double* Mh_solid,
+    double Pepsilon,
+    double Psigma,
+    double Pclock,
+    double Pcool,
+    double Prho,
+    double Pcv,
+    double Pac,
+    double PTsol)
+{
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    int i = blockIdx.y * blockDim.y + threadIdx.y;
 
-    if (nT > sciara->parameters->PTsol) // no solidification
-      SET(sciara->substates->ST, sciara->domain->cols, i, j, nT);
-    else // solidification
+    if (i >= rows || j >= cols)
+        return;
+
+    double z = Sz[i * cols + j]; //GET2D(Sz, cols, i, j);
+    double h = Sh[i * cols + j]; //GET2D(Sh, cols, i, j);
+    double T = ST[i * cols + j]; //GET2D(ST, cols, i, j);
+
+    if (h > 0.0 && Mb[i * cols + j] == 0.0)
     {
-      SET(sciara->substates->Sz, sciara->domain->cols, i, j, z + h);
-      SET(sciara->substates->Sh, sciara->domain->cols, i, j, 0.0);
-      SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTsol);
-      SET(sciara->substates->Mh_solid, sciara->domain->cols, i, j, GET(sciara->substates->Mh_solid, sciara->domain->cols, i, j) + h);
+        double T3 = T * T * T;
+
+        double aus = 1.0 +
+            (3.0 * T3 * Pepsilon * Psigma * Pclock * Pcool) /
+            (Prho * Pcv * h * Pac);
+
+        double nT = T / cbrt(aus);   // più veloce di pow(aus,1/3)
+
+        if (nT > PTsol) // no solidification
+        {
+            ST[i * cols + j] = nT; //SET2D(ST, cols, i, j, nT);
+        }
+        else // solidification
+        {
+            Sz[i * cols + j] = z + h; //SET2D(Sz, cols, i, j, z + h);
+            Sh[i * cols + j] = 0.0;   //SET2D(Sh, cols, i, j, 0.0);
+            ST[i * cols + j] = PTsol; //SET2D(ST, cols, i, j, PTsol);
+
+            double old_solid = Mh_solid[i * cols + j]; //GET2D(Mh_solid, cols, i, j);
+            Mh_solid[i * cols + j] = old_solid + h;    // SET2D(Mh_solid, cols, i, j, old_solid + h);
+        }
     }
-  }
 }
 
-void boundaryConditions(int i, int j, Sciara *sciara) {
-  if (GET(sciara->substates->Mb, sciara->domain->cols, i, j)) {
-    SET(sciara->substates->Sh, sciara->domain->cols, i, j, 0.0);
-    SET(sciara->substates->ST, sciara->domain->cols, i, j, 0.0);
-  }
+
+__global__
+void boundaryConditions_kernel(
+    int rows,
+    int cols,
+    double* Sh,
+    double* ST,
+    const uint8_t* Mb)
+{
+    int j = blockIdx.x * blockDim.x + threadIdx.x;
+    int i = blockIdx.y * blockDim.y + threadIdx.y;
+
+    if (i >= rows || j >= cols)
+        return;
+
+    if (Mb[i * cols + j] != 0)
+    {
+        Sh[i * cols + j] = 0.0; //SET2D(Sh, cols, i, j, 0.0);
+        ST[i * cols + j] = 0.0; //SET2D(ST, cols, i, j, 0.0);
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -268,22 +359,28 @@ int main(int argc, char **argv)
   int max_steps = atoi(argv[MAX_STEPS_ID]);
   loadConfiguration(argv[INPUT_PATH_ID], sciara);
 
+  dim3 block(16, 16);
+  dim3 grid(
+    (sciara->domain->cols + block.x - 1) / block.x,
+    (sciara->domain->rows + block.y - 1) / block.y
+  );
+
   // Host Device emissions (a C array of host_device_localized_emission structure objects specific to CUDA implementation)
   host_device_localized_emission *host_device_emissions;
   cudaMallocManaged(&host_device_emissions, sciara->simulation->vent.size() * sizeof(struct host_device_localized_emission));
   cudaDeviceSynchronize();
 
   // Domain boundaries and neighborhood
-  int i_start = 0, i_end = sciara->domain->rows; // [i_start,i_end[: kernels application range along the rows
-  int j_start = 0, j_end = sciara->domain->cols; // [j_start,j_end[: kernels application range along the cols
+  //int i_start = 0, i_end = sciara->domain->rows; // [i_start,i_end[: kernels application range along the rows
+  //..int j_start = 0, j_end = sciara->domain->cols; // [j_start,j_end[: kernels application range along the cols
 
   // avoid out-of-bounds neighbor accesses: run kernels on internal cells when possible
-  if (sciara->domain->rows > 2 && sciara->domain->cols > 2) {
-    i_start = 1;
-    i_end = sciara->domain->rows - 1;
-    j_start = 1;
-    j_end = sciara->domain->cols - 1;
-  }
+  //if (sciara->domain->rows > 2 && sciara->domain->cols > 2) {
+  //  i_start = 1;
+  //  i_end = sciara->domain->rows - 1;
+  //  j_start = 1;
+  //  j_end = sciara->domain->cols - 1;
+  //}
 
   // simulation initialization and loop
   double total_current_lava = -1;
@@ -301,48 +398,82 @@ int main(int argc, char **argv)
     sciara->simulation->elapsed_time += sciara->parameters->Pclock;
     sciara->simulation->step++;
 
-    // emitLava function (DO NOT PARALLELIZE IT) and update the Sh and ST state variables
-    //emitLava(sciara); // updates: Sh, ST
+    // Apply emitLava funkernel and update the Sh and ST state variables
     set_host_device_emission(host_device_emissions, sciara);
-    emit_lava<<<1, 64>>>(sciara->substates->Sh, sciara->substates->ST, 
+    emit_lava_kernel<<<1, 64>>>(sciara->substates->Sh, sciara->substates->ST, 
                          host_device_emissions, sciara->simulation->vent.size(), 
                          sciara->parameters->PTvent, sciara->domain->cols);
-    cudaDeviceSynchronize();
-
+    
     // Apply the outflows kernel to the whole domain
-#pragma omp parallel for
-    for (int i = i_start; i < i_end; i++)
-      for (int j = j_start; j < j_end; j++)
-        outflows(i, j, sciara);
-
+    outflows_kernel<<<grid, block>>>(
+      sciara->domain->rows, sciara->domain->cols,
+      sciara->substates->Sh,
+      sciara->substates->Sz,
+      sciara->substates->ST,
+      sciara->substates->Sf,
+      sciara->X->Xi,
+      sciara->X->Xj,
+      sciara->parameters->a, sciara->parameters->b,
+      sciara->parameters->c, sciara->parameters->d,
+      sciara->parameters->Pc
+      );
+    
     // Apply the massBalance mass balance kernel to the whole domain and update the Sh and ST state variables
-#pragma omp parallel for
-    for (int i = i_start; i < i_end; i++)
-      for (int j = j_start; j < j_end; j++)
-        massBalance(i, j, sciara);
+    massBalance_kernel<<<grid, block>>>(
+      sciara->domain->rows, sciara->domain->cols,
+      sciara->substates->Sh,
+      sciara->substates->ST,
+      sciara->substates->Sf,
+      sciara->substates->Sh_next,
+      sciara->substates->ST_next,
+      sciara->X->Xi,
+      sciara->X->Xj
+    );
+    //cudaDeviceSynchronize();
     swap(sciara->substates->Sh, sciara->substates->Sh_next);
     swap(sciara->substates->ST, sciara->substates->ST_next);
 
     // Apply the temperatureDrop kernel to the whole domain
-#pragma omp parallel for
-    for (int i = i_start; i < i_end; i++)
-      for (int j = j_start; j < j_end; j++)
-        temperatureDrop(i, j, sciara);
+    temperatureDrop_kernel<<<grid, block>>>(
+      sciara->domain->rows, sciara->domain->cols,
+      sciara->substates->Sz,
+      sciara->substates->Sh,
+      sciara->substates->ST,
+      sciara->substates->Mb,
+      sciara->substates->Mh_solid,
+      sciara->parameters->Pepsilon,
+      sciara->parameters->Psigma,
+      sciara->parameters->Pclock,
+      sciara->parameters->Pcool,
+      sciara->parameters->Prho,
+      sciara->parameters->Pcv,
+      sciara->parameters->Pac,
+      sciara->parameters->PTsol
+      );
 
     // Apply the boundaryConditions kernel to the whole domain and update the Sh and ST state variables
-#pragma omp parallel for
-    for (int i = i_start; i < i_end; i++)
-      for (int j = j_start; j < j_end; j++)
-        boundaryConditions(i, j, sciara);
+    boundaryConditions_kernel<<<grid, block>>>(
+      sciara->domain->rows, sciara->domain->cols,
+      sciara->substates->Sh,
+      sciara->substates->ST,
+      sciara->substates->Mb
+    );
 
+    cudaDeviceSynchronize();
+
+    // Global reduction (sum) on Sh
     if (sciara->simulation->step % reduceInterval == 0) {
-      total_current_lava = 
-        thrust::reduce(sciara->substates->Sh, sciara->substates->Sh + sciara->domain->rows * sciara->domain->cols);
-      cudaDeviceSynchronize();
+      total_current_lava = thrust::reduce(
+        sciara->substates->Sh, 
+        sciara->substates->Sh + sciara->domain->rows * sciara->domain->cols,
+        0.0,
+        thrust::plus<double>()
+      );
     }
 
-  
-    if (sciara->simulation->step % 1000 == 0) printf("Step %d\n", sciara->simulation->step);
+    if (sciara->simulation->step % 1000 == 0) {
+      printf("Step %d\n", sciara->simulation->step);
+    }
   }
 
   double cl_time = static_cast<double>(cl_timer.getTimeMilliseconds()) / 1000.0;

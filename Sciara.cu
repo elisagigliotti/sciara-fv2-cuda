@@ -101,13 +101,13 @@ int _Xi[] = {0, -1,  0,  0,  1, -1,  1,  1, -1}; // Xj: Moore neighborhood row c
 int _Xj[] = {0,  0, -1,  1,  0, -1, -1,  1,  1}; // Xj: Moore neighborhood col coordinates (see below)
 void init(Sciara*& sciara)
 {
-  CUDA_CHECK(cudaMallocManaged(&sciara, sizeof(Sciara)));
-  CUDA_CHECK(cudaMallocManaged(&sciara->domain, sizeof(Domain)));
-  CUDA_CHECK(cudaMallocManaged(&sciara->X, sizeof(NeighsRelativeCoords)));
-  CUDA_CHECK(cudaMallocManaged(&sciara->substates, sizeof(Substates)));
-  CUDA_CHECK(cudaMallocManaged(&sciara->parameters, sizeof(Parameters)));
-  CUDA_CHECK(cudaMallocManaged(&sciara->simulation, sizeof(Simulation)));
+  //CUDA_CHECK(cudaMallocManaged(&sciara, sizeof(Sciara)));
+  //CUDA_CHECK(cudaMallocManaged(&sciara->domain, sizeof(Domain)));
+  //CUDA_CHECK(cudaMallocManaged(&sciara->X, sizeof(NeighsRelativeCoords)));
+  sciara = new Sciara;
+  sciara->domain = new Domain;
 
+  sciara->X = new NeighsRelativeCoords;  
   CUDA_CHECK(cudaMallocManaged(&sciara->X->Xi, sizeof(int) * MOORE_NEIGHBORS));
   CUDA_CHECK(cudaMallocManaged(&sciara->X->Xj, sizeof(int) * MOORE_NEIGHBORS));
 
@@ -117,7 +117,13 @@ void init(Sciara*& sciara)
     sciara->X->Xj[n] = _Xj[n];
   }
 
-  CUDA_CHECK(cudaDeviceSynchronize());
+  //CUDA_CHECK(cudaMallocManaged(&sciara->substates, sizeof(Substates)));
+  //CUDA_CHECK(cudaMallocManaged(&sciara->parameters, sizeof(Parameters)));
+  //CUDA_CHECK(cudaMallocManaged(&sciara->simulation, sizeof(Simulation)));
+  //CUDA_CHECK(cudaDeviceSynchronize());
+  sciara->substates = new Substates; //Substates allocation is done when the confiugration is loaded
+  sciara->parameters = new Parameters;
+  sciara->simulation = new Simulation;
 }
 
 void finalize(Sciara*& sciara)
