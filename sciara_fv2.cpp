@@ -42,82 +42,101 @@ void emitLava(Sciara *sciara) {
   }
 }
 
-void outflows( int i, int j, Sciara *sciara) {
-  uint8_t eliminated[MOORE_NEIGHBORS];
-  double z[MOORE_NEIGHBORS];
-  double h[MOORE_NEIGHBORS];
-  double H[MOORE_NEIGHBORS];
-  double theta[MOORE_NEIGHBORS];
-  double w[MOORE_NEIGHBORS];  // Distances between central and adjecent cells
-  double Pr[MOORE_NEIGHBORS]; // Relaiation rate arraj
-  uint8_t loop;
-  int counter;
-  double sz0, sz, T, avg, rr, hc;
+void outflows(int i, int j, Sciara *sciara)
+{
+    if (GET(sciara->substates->Sh, sciara->domain->cols, i, j) <= 0)
+        return;
 
-  if (GET(sciara->substates->Sh, sciara->domain->cols, i, j) <= 0)
-    return;
+    const int cols = sciara->domain->cols;
+    const double h0 = GET(sciara->substates->Sh, cols, i, j);
+    const double sz0 = GET(sciara->substates->Sz, cols, i, j);
+    const double T = GET(sciara->substates->ST, cols, i, j);
 
-  T = GET(sciara->substates->ST, sciara->domain->cols, i, j);
-  rr = pow(10, sciara->parameters->a + sciara->parameters->b * T);
-  hc = pow(10, sciara->parameters->c + sciara->parameters->d * T);
+    const double rr = pow(10.0, sciara->parameters->a + sciara->parameters->b * T);
+    const double hc = pow(10.0, sciara->parameters->c + sciara->parameters->d * T);
+    const double w = sciara->parameters->Pc;
 
-  for (int k = 0; k < MOORE_NEIGHBORS; k++)
-  {
-    sz0 = GET(sciara->substates->Sz, sciara->domain->cols, i, j);
-    sz = GET(sciara->substates->Sz, sciara->domain->cols, i + sciara->X->Xi[k], j + sciara->X->Xj[k]);
-    h[k] = GET(sciara->substates->Sh, sciara->domain->cols, i + sciara->X->Xi[k], j + sciara->X->Xj[k]);
-    w[k] = sciara->parameters->Pc;
-    Pr[k] = rr;
+    double H[MOORE_NEIGHBORS];
+    uint8_t eliminated[MOORE_NEIGHBORS];
 
-    if (k < VON_NEUMANN_NEIGHBORS)
-      z[k] = sz;
-    else
-      z[k] = sz0 - (sz0 - sz) / sqrt(2.0);
-  }
+    H[0] = sz0;
+    eliminated[0] = 0;
 
-  H[0] = z[0];
-  theta[0] = 0;
-  eliminated[0] = 0;
-  for (int k = 1; k < MOORE_NEIGHBORS; k++)
-    if (z[0] + h[0] > z[k] + h[k])
+    const double central_level = sz0 + h0;
+
+    for (int k = 1; k < MOORE_NEIGHBORS; k++)
     {
-      H[k] = z[k] + h[k];
-      theta[k] = atan(((z[0] + h[0]) - (z[k] + h[k])) / w[k]);
-      eliminated[k] = 0;
-    }
-    else
-    {
-      // H[k] = 0;
-      // theta[k] = 0;
-      eliminated[k] = 1;
+        int ni = i + sciara->X->Xi[k];
+        int nj = j + sciara->X->Xj[k];
+
+        double sz = GET(sciara->substates->Sz, cols, ni, nj);
+        double hk = GET(sciara->substates->Sh, cols, ni, nj);
+
+        double z = (k < VON_NEUMANN_NEIGHBORS)
+            ? sz
+            : sz0 - (sz0 - sz) / 1.4142135623730951;
+
+        double neighbor_level = z + hk;
+
+        if (central_level > neighbor_level)
+        {
+            H[k] = neighbor_level;
+            eliminated[k] = 0;
+        }
+        else
+            eliminated[k] = 1;
     }
 
-  do
-  {
-    loop = 0;
-    avg = h[0];
-    counter = 0;
-    for (int k = 0; k < MOORE_NEIGHBORS; k++)
-      if (!eliminated[k])
-      {
-        avg += H[k];
-        counter++;
-      }
-    if (counter != 0)
-      avg = avg / double(counter);
-    for (int k = 0; k < MOORE_NEIGHBORS; k++)
-      if (!eliminated[k] && avg <= H[k])
-      {
-        eliminated[k] = 1;
-        loop = 1;
-      }
-  } while (loop);
+    double avg;
+    int counter;
+    uint8_t loop;
 
-  for (int k = 1; k < MOORE_NEIGHBORS; k++)
-    if (!eliminated[k] && h[0] > hc * cos(theta[k]))
-      BUF_SET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, Pr[k] * (avg - H[k]));
-    else
-      BUF_SET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, 0.0);
+    do {
+        loop = 0;
+        avg = h0;
+        counter = 0;
+
+        for (int k = 0; k < MOORE_NEIGHBORS; k++)
+            if (!eliminated[k])
+            {
+                avg += H[k];
+                counter++;
+            }
+
+        if (counter)
+            avg /= (double)counter;
+
+        for (int k = 0; k < MOORE_NEIGHBORS; k++)
+            if (!eliminated[k] && avg <= H[k])
+            {
+                eliminated[k] = 1;
+                loop = 1;
+            }
+
+    } while (loop);
+
+    for (int k = 1; k < MOORE_NEIGHBORS; k++)
+    {
+        int ni = i + sciara->X->Xi[k];
+        int nj = j + sciara->X->Xj[k];
+
+        double sz = GET(sciara->substates->Sz, cols, ni, nj);
+        double hk = GET(sciara->substates->Sh, cols, ni, nj);
+
+        double z = (k < VON_NEUMANN_NEIGHBORS)
+            ? sz
+            : sz0 - (sz0 - sz) / 1.4142135623730951;
+
+        double delta = central_level - (z + hk);
+
+        double cos_theta = w / sqrt(w * w + delta * delta);
+
+        double out = (!eliminated[k] && h0 > hc * cos_theta)
+            ? rr * (avg - H[k])
+            : 0.0;
+
+        BUF_SET(sciara->substates->Sf, sciara->domain->rows, sciara->domain->cols, k - 1, i, j, out);
+    }
 }
 
 void massBalance(int i, int j, Sciara *sciara) {
