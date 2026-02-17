@@ -1,7 +1,6 @@
 ############
 # COMPILER #
 ############
-
 ifndef CPPC
 	CPPC=g++
 endif
@@ -10,66 +9,72 @@ endif
 ###########
 # DATASET #
 ###########
-
 INPUT_CONFIG=./data/2006/2006_000000000000.cfg
-OUTPUT_CONFIG=./data/2006/output_2006
-OUTPUT=./data/2006/output_2006_000000016000_Temperature.asc #md5sum: 0c071cd864046d3c6aaf30997290ad6c
+OUTPUT_CONFIG_SERIAL=./data/2006/output_serial_2006
+OUTPUT_CONFIG_OMP=./data/2006/output_omp_2006
+OUTPUT_CONFIG_NAIVE=./data/2006/output_naive_2006
+OUTPUT_SERIAL=$(OUTPUT_CONFIG_SERIAL)_000000016000_Temperature.asc
+OUTPUT_OMP=$(OUTPUT_CONFIG_OMP)_000000016000_Temperature.asc
+OUTPUT_NAIVE=$(OUTPUT_CONFIG_NAIVE)_000000016000_Temperature.asc
 STEPS=1000
 REDUCE_INTERVL=1000
-THICKNESS_THRESHOLD=1.0#resulting in 16000 steps
-
-
-###############################
-# VIM'S TERMDEBUG RUN COMMAND #
-###############################
-
-# Run ./data/2006/2006_000000000000.cfg ./data/2006_OUT/output_2006 1000 1000 1.0
+THICKNESS_THRESHOLD=1.0 #resulting in 16000 steps
 
 
 ###############
 # COMPILATION #
 ###############
+EXEC_NAIVE = sciddicaT_naive
 
-SERIAL = sciara_serial
-OMP = sciara_omp
-CUDA = sciara_cuda
 
-default:$(CUDA)
+EXEC_SERIAL = sciara-fv2_serial
+EXEC_OMP = sciara-fv2_omp
+EXEC_NAIVE = sciara-fv2_naive
+EXEC_TILED_BASIC_HALO = sciara-fv2_tiled_basic_halo
+EXEC_TILED_BASIC_NO_HALO = sciara-fv2_tiled_basic_no_halo
+EXEC_TILED_CFAME = sciara-fv2_tiled_CfAMe
+EXEC_TILED_CFAMO = sciara-fv2_tiled_CfAMo
 
-$(SERIAL): *.cpp 
-	$(CPPC) $^ -o $@ -O2
+EXECUTABLES = $(EXEC_SERIAL) $(EXEC_OMP) $(EXEC_NAIVE) #$(EXEC_TILED_BASIC_HALO) $(EXEC_TILED_BASIC_NO_HALO) $(EXEC_TILED_CFAME) $(EXEC_TILED_CFAMO)
 
-$(OMP): *.cpp 
-	$(CPPC) $^ -o $@ -fopenmp -O2
+default: all
+all: $(EXECUTABLES)
 
-$(CUDA): *.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
-	nvcc $^ -o $@ -O2 --disable-warnings
+$(EXEC_SERIAL): *.cpp 
+	$(CPPC) $^ -o $@ -O2 -w
+
+$(EXEC_OMP): *.cpp 
+	$(CPPC) $^ -o $@ -fopenmp -O2 -w
+
+$(EXEC_NAIVE): sciara_fv2_naive.cu Sciara.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
+	nvcc $^ -o $@ -O2 -w
 
 
 #############
 # EXECUTION #
 #############
-.PHONY: run run_serial run_omp run_cuda
+BLOCK_SIZE_0 = 16
+BLOCK_SIZE_1 = 16
+.PHONY: run run_serial run_omp run_naive
 
-run: run_cuda
+run: run_naive
 
-run_serial:
-	./$(SERIAL) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
+run_serial: $(EXEC_SERIAL)
+	./$(EXEC_SERIAL) $(INPUT_CONFIG) $(OUTPUT_CONFIG_SERIAL) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT_SERIAL)
 
 THREADS = 8
-run_omp:
-	OMP_NUM_THREADS=$(THREADS) ./$(OMP) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
+run_omp: $(EXEC_OMP)
+	OMP_NUM_THREADS=$(THREADS) ./$(EXEC_OMP) $(INPUT_CONFIG) $(OUTPUT_CONFIG_OMP) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT_OMP)
 
-run_cuda:
-	./$(CUDA) $(INPUT_CONFIG) $(OUTPUT_CONFIG) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) && md5sum $(OUTPUT)
+run_naive: $(EXEC_NAIVE)
+	./$(EXEC_NAIVE) $(INPUT_CONFIG) $(OUTPUT_CONFIG_NAIVE) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUTPUT_NAIVE)
 
 
 ############
 # CLEAN UP #
 ############
-
 clean:
-	rm -f $(SERIAL) $(OMP) $(CUDA) *.o *output*
+	rm -f $(EXECUTABLES) *.o *output*
 
 wipe:
 	rm -f *.o *output*

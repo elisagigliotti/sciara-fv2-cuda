@@ -12,7 +12,8 @@
 #define MAX_STEPS_ID           3
 #define REDUCE_INTERVL_ID      4
 #define THICKNESS_THRESHOLD_ID 5
-
+#define BLOCK_SIZE_D0_ID       6
+#define BLOCK_SIZE_D1_ID       7
 // ----------------------------------------------------------------------------
 // Read/Write access macros linearizing single/multy layer buffer 2D indices
 // ----------------------------------------------------------------------------
@@ -359,35 +360,21 @@ int main(int argc, char **argv)
   int max_steps = atoi(argv[MAX_STEPS_ID]);
   loadConfiguration(argv[INPUT_PATH_ID], sciara);
 
-  dim3 block(16, 16);
-  dim3 grid(
-    (sciara->domain->cols + block.x - 1) / block.x,
-    (sciara->domain->rows + block.y - 1) / block.y
-  );
-
   // Host Device emissions (a C array of host_device_localized_emission structure objects specific to CUDA implementation)
   host_device_localized_emission *host_device_emissions;
   cudaMallocManaged(&host_device_emissions, sciara->simulation->vent.size() * sizeof(struct host_device_localized_emission));
   cudaDeviceSynchronize();
 
-  // Domain boundaries and neighborhood
-  //int i_start = 0, i_end = sciara->domain->rows; // [i_start,i_end[: kernels application range along the rows
-  //..int j_start = 0, j_end = sciara->domain->cols; // [j_start,j_end[: kernels application range along the cols
-
-  // avoid out-of-bounds neighbor accesses: run kernels on internal cells when possible
-  //if (sciara->domain->rows > 2 && sciara->domain->cols > 2) {
-  //  i_start = 1;
-  //  i_end = sciara->domain->rows - 1;
-  //  j_start = 1;
-  //  j_end = sciara->domain->cols - 1;
-  //}
-
   // simulation initialization and loop
   double total_current_lava = -1;
   simulationInitialize(sciara);
 
-  util::Timer cl_timer;
+  int block_size_d0 = atoi(argv[BLOCK_SIZE_D0_ID]);
+  int block_size_d1 = atoi(argv[BLOCK_SIZE_D1_ID]);
+  dim3 block_size(block_size_d0, block_size_d1, 1);
+  dim3 grid_size(ceil(sciara->domain->cols/(float)block_size.x), ceil(sciara->domain->rows/(float)block_size.y), 1);
 
+  util::Timer cl_timer;
   int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
   double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
   while (
@@ -400,63 +387,65 @@ int main(int argc, char **argv)
 
     // Apply emitLava funkernel and update the Sh and ST state variables
     set_host_device_emission(host_device_emissions, sciara);
-    emit_lava_kernel<<<1, 64>>>(sciara->substates->Sh, sciara->substates->ST, 
-                         host_device_emissions, sciara->simulation->vent.size(), 
-                         sciara->parameters->PTvent, sciara->domain->cols);
+    emit_lava_kernel<<<1, 64>>>(
+        sciara->substates->Sh, sciara->substates->ST, 
+        host_device_emissions, sciara->simulation->vent.size(), 
+        sciara->parameters->PTvent, sciara->domain->cols
+    );
     
     // Apply the outflows kernel to the whole domain
-    outflows_kernel<<<grid, block>>>(
-      sciara->domain->rows, sciara->domain->cols,
-      sciara->substates->Sh,
-      sciara->substates->Sz,
-      sciara->substates->ST,
-      sciara->substates->Sf,
-      sciara->X->Xi,
-      sciara->X->Xj,
-      sciara->parameters->a, sciara->parameters->b,
-      sciara->parameters->c, sciara->parameters->d,
-      sciara->parameters->Pc
-      );
+    outflows_kernel<<<grid_size, block_size>>>(
+        sciara->domain->rows, sciara->domain->cols,
+        sciara->substates->Sh,
+        sciara->substates->Sz,
+        sciara->substates->ST,
+        sciara->substates->Sf,
+        sciara->X->Xi,
+        sciara->X->Xj,
+        sciara->parameters->a, sciara->parameters->b,
+        sciara->parameters->c, sciara->parameters->d,
+        sciara->parameters->Pc
+    );
     
     // Apply the massBalance mass balance kernel to the whole domain and update the Sh and ST state variables
-    massBalance_kernel<<<grid, block>>>(
-      sciara->domain->rows, sciara->domain->cols,
-      sciara->substates->Sh,
-      sciara->substates->ST,
-      sciara->substates->Sf,
-      sciara->substates->Sh_next,
-      sciara->substates->ST_next,
-      sciara->X->Xi,
-      sciara->X->Xj
+    massBalance_kernel<<<grid_size, block_size>>>(
+        sciara->domain->rows, sciara->domain->cols,
+        sciara->substates->Sh,
+        sciara->substates->ST,
+        sciara->substates->Sf,
+        sciara->substates->Sh_next,
+        sciara->substates->ST_next,
+        sciara->X->Xi,
+        sciara->X->Xj
     );
     //cudaDeviceSynchronize();
     swap(sciara->substates->Sh, sciara->substates->Sh_next);
     swap(sciara->substates->ST, sciara->substates->ST_next);
 
     // Apply the temperatureDrop kernel to the whole domain
-    temperatureDrop_kernel<<<grid, block>>>(
-      sciara->domain->rows, sciara->domain->cols,
-      sciara->substates->Sz,
-      sciara->substates->Sh,
-      sciara->substates->ST,
-      sciara->substates->Mb,
-      sciara->substates->Mh_solid,
-      sciara->parameters->Pepsilon,
-      sciara->parameters->Psigma,
-      sciara->parameters->Pclock,
-      sciara->parameters->Pcool,
-      sciara->parameters->Prho,
-      sciara->parameters->Pcv,
-      sciara->parameters->Pac,
-      sciara->parameters->PTsol
-      );
+    temperatureDrop_kernel<<<grid_size, block_size>>>(
+        sciara->domain->rows, sciara->domain->cols,
+        sciara->substates->Sz,
+        sciara->substates->Sh,
+        sciara->substates->ST,
+        sciara->substates->Mb,
+        sciara->substates->Mh_solid,
+        sciara->parameters->Pepsilon,
+        sciara->parameters->Psigma,
+        sciara->parameters->Pclock,
+        sciara->parameters->Pcool,
+        sciara->parameters->Prho,
+        sciara->parameters->Pcv,
+        sciara->parameters->Pac,
+        sciara->parameters->PTsol
+    );
 
     // Apply the boundaryConditions kernel to the whole domain and update the Sh and ST state variables
-    boundaryConditions_kernel<<<grid, block>>>(
-      sciara->domain->rows, sciara->domain->cols,
-      sciara->substates->Sh,
-      sciara->substates->ST,
-      sciara->substates->Mb
+    boundaryConditions_kernel<<<grid_size, block_size>>>(
+        sciara->domain->rows, sciara->domain->cols,
+        sciara->substates->Sh,
+        sciara->substates->ST,
+        sciara->substates->Mb
     );
 
     cudaDeviceSynchronize();
@@ -471,20 +460,20 @@ int main(int argc, char **argv)
       );
     }
 
-    if (sciara->simulation->step % 1000 == 0) {
-      printf("Step %d\n", sciara->simulation->step);
-    }
+    //if (sciara->simulation->step % 1000 == 0) {
+    //  printf("Step %d\n", sciara->simulation->step);
+    //}
   }
 
   double cl_time = static_cast<double>(cl_timer.getTimeMilliseconds()) / 1000.0;
-  printf("Elapsed time [s]: %lf\n", cl_time);
-  printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
-  printf("Current lava [m]: %lf\n", total_current_lava);
-
-  printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
+  printf(" %2d; %2d; %7.3f\n", block_size_d0, block_size_d1, cl_time);
+  //printf("Elapsed time [s]: %lf\n", cl_time);
+  //printf("Emitted lava [m]: %lf\n", sciara->simulation->total_emitted_lava);
+  //printf("Current lava [m]: %lf\n", total_current_lava);
+  //printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
   saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
 
-  printf("Releasing memory...\n");
+  //printf("Releasing memory...\n");
   finalize(sciara);
 
   cudaFree(host_device_emissions);
