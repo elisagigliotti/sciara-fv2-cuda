@@ -14,13 +14,6 @@
 #define THICKNESS_THRESHOLD_ID 5
 #define BLOCK_SIZE_D0_ID       6
 #define BLOCK_SIZE_D1_ID       7
-// ----------------------------------------------------------------------------
-// Read/Write access macros linearizing single/multy layer buffer 2D indices
-// ----------------------------------------------------------------------------
-#define SET(M, columns, i, j, value) ((M)[(((i) * (columns)) + (j))] = (value))
-#define GET(M, columns, i, j) (M[(((i) * (columns)) + (j))])
-#define BUF_SET(M, rows, columns, n, i, j, value) ( (M)[( ((n)*(rows)*(columns)) + ((i)*(columns)) + (j) )] = (value) )
-#define BUF_GET(M, rows, columns, n, i, j) ( M[( ((n)*(rows)*(columns)) + ((i)*(columns)) + (j) )] )
 
 // ----------------------------------------------------------------------------
 // computing kernels, aka elementary processes in the XCA terminology
@@ -32,15 +25,15 @@ void emitLava(Sciara *sciara) {
   for (size_t k = 0; k < sciara->simulation->vent.size(); k++) {
     i = sciara->simulation->vent[k].y();
     j = sciara->simulation->vent[k].x();
-    h = GET(sciara->substates->Sh, sciara->domain->cols, i, j);
+    h = sciara->substates->Sh[i * sciara->domain->cols + j];
     h_vent = sciara->simulation->vent[k].thickness(
         sciara->simulation->elapsed_time, 
         sciara->parameters->Pclock, 
         sciara->simulation->emission_time, 
         sciara->parameters->Pac);
 
-    SET(sciara->substates->Sh, sciara->domain->cols, i, j, h + h_vent);
-    SET(sciara->substates->ST, sciara->domain->cols, i, j, sciara->parameters->PTvent);
+    sciara->substates->Sh[i * sciara->domain->cols + j] = h + h_vent;
+    sciara->substates->ST[i * sciara->domain->cols + j] = sciara->parameters->PTvent;
   }
 }
 
@@ -75,11 +68,11 @@ void emit_lava_kernel(
     i = emissions[k].y;
     j = emissions[k].x;
 
-    h = GET(Sh, cols, i, j);
+    h = Sh[i * cols + j];
     h_vent = emissions[k].h_vent;
 
-    SET(Sh, cols, i, j, h + h_vent);    
-    SET(ST, cols, i, j, PTvent);
+    Sh[i * cols + j] = h + h_vent;    
+    ST[i * cols + j] = PTvent;
   }
 }
 
@@ -104,12 +97,12 @@ void outflows_kernel(
     if (i >= rows || j >= cols)
         return;
 
-    double h0 = Sh[i * cols + j]; //GET2D(Sh, cols, i, j);
+    double h0 = Sh[i * cols + j];
     if (h0 <= 0.0)
         return;
 
-    double sz0 = Sz[i * cols + j]; //GET2D(Sz, cols, i, j);
-    double T   = ST[i * cols + j]; //GET2D(ST, cols, i, j);
+    double sz0 = Sz[i * cols + j];
+    double T   = ST[i * cols + j];
 
     double rr = pow(10.0, a + b * T);
     double hc = pow(10.0, c + d * T);
@@ -123,25 +116,23 @@ void outflows_kernel(
 
     double central_level = sz0 + h0;
 
-    // --- Primo ciclo ---
     for (int k = 1; k < MOORE_NEIGHBORS; k++)
     {
         int ni = i + Xi[k];
         int nj = j + Xj[k];
 
-        // controllo bordi
         if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
         {
             eliminated[k] = 1;
             continue;
         }
 
-        double sz = Sz[ni * cols + nj]; //GET2D(Sz, cols, ni, nj);
-        double hk = Sh[ni * cols + nj]; //GET2D(Sh, cols, ni, nj);
+        double sz = Sz[ni * cols + nj];
+        double hk = Sh[ni * cols + nj];
 
         double z = (k < VON_NEUMANN_NEIGHBORS)
             ? sz
-            : sz0 - (sz0 - sz) * 0.7071067811865475;
+            : sz0 - (sz0 - sz) * 0.7071067811865475; // sqrt(2)/2 = 0.7071067811865475
 
         double neighbor_level = z + hk;
 
@@ -191,12 +182,12 @@ void outflows_kernel(
         if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
             continue;
 
-        double sz = Sz[ni * cols + nj]; //GET2D(Sz, cols, ni, nj);
-        double hk = Sh[ni * cols + nj]; //GET2D(Sh, cols, ni, nj);
+        double sz = Sz[ni * cols + nj];
+        double hk = Sh[ni * cols + nj];
 
         double z = (k < VON_NEUMANN_NEIGHBORS)
             ? sz
-            : sz0 - (sz0 - sz) * 0.7071067811865475;
+            : sz0 - (sz0 - sz) * 0.7071067811865475; // sqrt(2)/2 = 0.7071067811865475
 
         double delta = central_level - (z + hk);
         double cos_theta = w / sqrt(w * w + delta * delta);
@@ -205,7 +196,7 @@ void outflows_kernel(
             ? rr * (avg - H[k])
             : 0.0;
 
-        Sf[(k - 1) * rows * cols + i * cols + j] = out; //SET3D(Sf, rows, cols, k - 1, i, j, out);
+        Sf[(k - 1) * rows * cols + i * cols + j] = out;
     }
 }
 
@@ -228,11 +219,11 @@ void massBalance_kernel(
     if (i >= rows || j >= cols)
         return;
 
-    // inflow mapping (opposti dei Moore neighbors)
-    const int inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
+    // inflow mapping (opposites of Moore's neighbors)
+    const uint8_t inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
 
-    double h  = Sh[i * cols + j]; //GET2D(Sh, cols, i, j);
-    double T  = ST[i * cols + j]; //GET2D(ST, cols, i, j);
+    double h  = Sh[i * cols + j];
+    double T  = ST[i * cols + j];
 
     double h_next = h;
     double T_next = h * T;
@@ -244,11 +235,11 @@ void massBalance_kernel(
         if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
             continue;
 
-        double T_in = ST[ni * cols + nj]; //GET2D(ST, cols, ni, nj);
+        double T_in = ST[ni * cols + nj];
 
-        double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj]; //GET3D(Sf, rows, cols, inflowsIndices[n - 1], ni, nj);
+        double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj];
 
-        double h_out = Sf[(n - 1) * rows * cols + i * cols + j]; //GET3D(Sf, rows, cols, n - 1, i, j);
+        double h_out = Sf[(n - 1) * rows * cols + i * cols + j];
 
         h_next += h_in - h_out;
         T_next += (h_in * T_in - h_out * T);
@@ -256,12 +247,12 @@ void massBalance_kernel(
 
     if (h_next > 0.0) {
         T_next /= h_next;
-        ST_next[i * cols + j] = T_next; //SET2D(ST_next, cols, i, j, T_next);
-        Sh_next[i * cols + j] = h_next; //SET2D(Sh_next, cols, i, j, h_next);
+        ST_next[i * cols + j] = T_next;
+        Sh_next[i * cols + j] = h_next;
     }
     else {
-        ST_next[i * cols + j] = T; //SET2D(ST_next, cols, i, j, T);
-        Sh_next[i * cols + j] = h; //SET2D(Sh_next, cols, i, j, h);
+        ST_next[i * cols + j] = T;
+        Sh_next[i * cols + j] = h;
     }
 }
 
@@ -290,9 +281,9 @@ void temperatureDrop_kernel(
     if (i >= rows || j >= cols)
         return;
 
-    double z = Sz[i * cols + j]; //GET2D(Sz, cols, i, j);
-    double h = Sh[i * cols + j]; //GET2D(Sh, cols, i, j);
-    double T = ST[i * cols + j]; //GET2D(ST, cols, i, j);
+    double z = Sz[i * cols + j];
+    double h = Sh[i * cols + j];
+    double T = ST[i * cols + j];
 
     if (h > 0.0 && Mb[i * cols + j] == 0.0)
     {
@@ -302,20 +293,18 @@ void temperatureDrop_kernel(
             (3.0 * T3 * Pepsilon * Psigma * Pclock * Pcool) /
             (Prho * Pcv * h * Pac);
 
-        double nT = T / cbrt(aus);   // più veloce di pow(aus,1/3)
+        double nT = T / cbrt(aus);   // faster than pow(aus,1/3)
 
         if (nT > PTsol) // no solidification
-        {
-            ST[i * cols + j] = nT; //SET2D(ST, cols, i, j, nT);
-        }
+            ST[i * cols + j] = nT;
         else // solidification
         {
-            Sz[i * cols + j] = z + h; //SET2D(Sz, cols, i, j, z + h);
-            Sh[i * cols + j] = 0.0;   //SET2D(Sh, cols, i, j, 0.0);
-            ST[i * cols + j] = PTsol; //SET2D(ST, cols, i, j, PTsol);
+            Sz[i * cols + j] = z + h; 
+            Sh[i * cols + j] = 0.0;   
+            ST[i * cols + j] = PTsol; 
 
-            double old_solid = Mh_solid[i * cols + j]; //GET2D(Mh_solid, cols, i, j);
-            Mh_solid[i * cols + j] = old_solid + h;    // SET2D(Mh_solid, cols, i, j, old_solid + h);
+            double old_solid = Mh_solid[i * cols + j];
+            Mh_solid[i * cols + j] = old_solid + h;
         }
     }
 }
@@ -337,8 +326,8 @@ void boundaryConditions_kernel(
 
     if (Mb[i * cols + j] != 0)
     {
-        Sh[i * cols + j] = 0.0; //SET2D(Sh, cols, i, j, 0.0);
-        ST[i * cols + j] = 0.0; //SET2D(ST, cols, i, j, 0.0);
+        Sh[i * cols + j] = 0.0;
+        ST[i * cols + j] = 0.0;
     }
 }
 
@@ -378,9 +367,10 @@ int main(int argc, char **argv)
   int reduceInterval = atoi(argv[REDUCE_INTERVL_ID]);
   double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
   while (
-      (max_steps > 0 && sciara->simulation->step < max_steps) || 
-      (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) || 
-      (total_current_lava == -1 || total_current_lava > thickness_threshold))
+       (max_steps > 0 && sciara->simulation->step < max_steps) 
+    || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) 
+    || (total_current_lava == -1 || total_current_lava > thickness_threshold)
+  )
   {
     sciara->simulation->elapsed_time += sciara->parameters->Pclock;
     sciara->simulation->step++;
