@@ -5,7 +5,7 @@
 sciara-fv2_naive
 sciara-fv2_omp
 sciara-fv2_serial
-sciara-fv2_tiled_CfAMe
-sciara-fv2_tiled_CfAMo
+sciara-fv2_tiled_cfame
+sciara-fv2_tiled_cfamo
 sciara-fv2_tiled_basic_halo
 sciara-fv2_tiled_basic_no_halo
