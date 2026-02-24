@@ -167,11 +167,6 @@ void massBalance(int i, int j, Sciara *sciara) {
     SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T_next);
     SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h_next);
   }
-  else
-  {
-    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T);
-    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h);
-  }
 }
 
 void temperatureDrop(int i, int j, Sciara *sciara) {

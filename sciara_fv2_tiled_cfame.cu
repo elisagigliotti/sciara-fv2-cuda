@@ -77,191 +77,8 @@ void emit_lava_kernel(
 }
 
 
-/*
-
 __global__
-void outflows_kernel(
-    int rows,
-    int cols,
-    const double* Sh,
-    const double* Sz,
-    const double* ST,
-    double* Sf,
-    const int* Xi,
-    const int* Xj,
-    double a, double b,
-    double c, double d,
-    double Pc)
-{
-    int j = blockIdx.x * blockDim.x + threadIdx.x;
-    int i = blockIdx.y * blockDim.y + threadIdx.y;
-
-    if (i >= rows || j >= cols)
-        return;
-
-    double h0 = Sh[i * cols + j];
-    if (h0 <= 0.0)
-        return;
-
-    double sz0 = Sz[i * cols + j];
-    double T   = ST[i * cols + j];
-
-    double rr = pow(10.0, a + b * T);
-    double hc = pow(10.0, c + d * T);
-    double w  = Pc;
-
-    double H[MOORE_NEIGHBORS];
-    unsigned char eliminated[MOORE_NEIGHBORS];
-
-    H[0] = sz0;
-    eliminated[0] = 0;
-
-    double central_level = sz0 + h0;
-
-    for (int k = 1; k < MOORE_NEIGHBORS; k++)
-    {
-        int ni = i + Xi[k];
-        int nj = j + Xj[k];
-
-        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
-        {
-            eliminated[k] = 1;
-            continue;
-        }
-
-        double sz = Sz[ni * cols + nj];
-        double hk = Sh[ni * cols + nj];
-
-        double z = (k < VON_NEUMANN_NEIGHBORS)
-            ? sz
-            : sz0 - (sz0 - sz) * 0.7071067811865475; // sqrt(2)/2 = 0.7071067811865475
-
-        double neighbor_level = z + hk;
-
-        if (central_level > neighbor_level)
-        {
-            H[k] = neighbor_level;
-            eliminated[k] = 0;
-        }
-        else
-            eliminated[k] = 1;
-    }
-
-    double avg;
-    int counter;
-    unsigned char loop;
-
-    do {
-        loop = 0;
-        avg = h0;
-        counter = 0;
-
-        for (int k = 0; k < MOORE_NEIGHBORS; k++)
-            if (!eliminated[k])
-            {
-                avg += H[k];
-                counter++;
-            }
-
-        if (counter)
-            avg /= (double)counter;
-
-        for (int k = 0; k < MOORE_NEIGHBORS; k++)
-            if (!eliminated[k] && avg <= H[k])
-            {
-                eliminated[k] = 1;
-                loop = 1;
-            }
-
-    } while (loop);
-
-
-    for (int k = 1; k < MOORE_NEIGHBORS; k++)
-    {
-        int ni = i + Xi[k];
-        int nj = j + Xj[k];
-
-        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
-            continue;
-
-        double sz = Sz[ni * cols + nj];
-        double hk = Sh[ni * cols + nj];
-
-        double z = (k < VON_NEUMANN_NEIGHBORS)
-            ? sz
-            : sz0 - (sz0 - sz) * 0.7071067811865475; // sqrt(2)/2 = 0.7071067811865475
-
-        double delta = central_level - (z + hk);
-        double cos_theta = w / sqrt(w * w + delta * delta);
-
-        double out = (!eliminated[k] && h0 > hc * cos_theta)
-            ? rr * (avg - H[k])
-            : 0.0;
-
-        Sf[(k - 1) * rows * cols + i * cols + j] = out;
-    }
-}
-
-
-__global__
-void massBalance_kernel(
-    int rows,
-    int cols,
-    const double* Sh,
-    const double* ST,
-    const double* Sf,
-    double* Sh_next,
-    double* ST_next,
-    const int* Xi,
-    const int* Xj)
-{
-    int j = blockIdx.x * blockDim.x + threadIdx.x;
-    int i = blockIdx.y * blockDim.y + threadIdx.y;
-
-    if (i >= rows || j >= cols)
-        return;
-
-    // inflow mapping (opposites of Moore's neighbors)
-    const uint8_t inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
-
-    double h  = Sh[i * cols + j];
-    double T  = ST[i * cols + j];
-
-    double h_next = h;
-    double T_next = h * T;
-
-    for (int n = 1; n < MOORE_NEIGHBORS; n++) {
-        int ni = i + Xi[n];
-        int nj = j + Xj[n];
-
-        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
-            continue;
-
-        double T_in = ST[ni * cols + nj];
-
-        double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj];
-
-        double h_out = Sf[(n - 1) * rows * cols + i * cols + j];
-
-        h_next += h_in - h_out;
-        T_next += (h_in * T_in - h_out * T);
-    }
-
-    if (h_next > 0.0) {
-        T_next /= h_next;
-        ST_next[i * cols + j] = T_next;
-        Sh_next[i * cols + j] = h_next;
-    }
-    else {
-        ST_next[i * cols + j] = T;
-        Sh_next[i * cols + j] = h;
-    }
-}
-
-*/
-
-__global__
-void cfame_kernel(
+void cfame_outflows_kernel(
     const int rows,
     const int cols,
     const double* Sh,
@@ -276,24 +93,21 @@ void cfame_kernel(
     const double c, const double d,
     const double Pc)
 {
+    extern __shared__ double S[];
+    double* Sf_shared = S;
+    for (int k = 0; k < NUMBER_OF_OUTFLOWS * blockDim.y * blockDim.x; k++)
+        Sf_shared[k] = 0.0;
+
     int i = blockIdx.y * (blockDim.y - 2) + threadIdx.y - 1;
     int j = blockIdx.x * (blockDim.x - 2) + threadIdx.x - 1;
-    
+
     if (i < 0 || i >= rows || j < 0 || j >= cols)
         return;
 
-    //extern __shared__ double S[];
-    //double* Sf_shared = S;
-
-    double T0 = ST[i * cols + j];
     double h0 = Sh[i * cols + j];
-    if (h0 <= 0.0){
-        //ST_next[i * cols + j] = T0;
-        //Sh_next[i * cols + j] = h0;
-        for (int k = 1; k < MOORE_NEIGHBORS; k++)
-            Sf[(k - 1) * rows * cols + i * cols + j] = 0.0;
-    }
-    else
+    double T0 = ST[i * cols + j];
+    
+    if (h0 > 0.0)
     {
         double z0 = Sz[i * cols + j];
         
@@ -389,10 +203,12 @@ void cfame_kernel(
                 ? rr * (avg - H[k])
                 : 0.0;
 
-            Sf[(k - 1) * rows * cols + i * cols + j] = out;
-            //Sf_shared[(k - 1) * blockDim.y * blockDim.x + threadIdx.y * blockDim.x + threadIdx.x] = out;
+            //Sf[(k - 1) * rows * cols + i * cols + j] = out;
+            Sf_shared[(k - 1) * blockDim.y * blockDim.x + threadIdx.y * blockDim.x + threadIdx.x] = out;
         }
 
+        //for (int n = 1; n < MOORE_NEIGHBORS; n++)
+        //    Sf[(n - 1) * rows * cols + i * cols + j] = Sf_shared[(n - 1) * blockDim.y * blockDim.x + threadIdx.y * blockDim.x + threadIdx.x];
     }
 
     __syncthreads();
@@ -403,20 +219,18 @@ void cfame_kernel(
         const uint8_t inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
         double h_next = h0;
         double T_next = h0 * T0;
-        for (int n = 1; n < MOORE_NEIGHBORS; n++) {
-            //Sf[(n - 1) * rows * cols + i * cols + j] = Sf[(n - 1) * rows * cols + i * cols + j];
-            //Sf[(n - 1) * rows * cols + i * cols + j] = Sf_shared[(n - 1) * blockDim.y * blockDim.x + threadIdx.y * blockDim.x + threadIdx.x];
-
+        for (int n = 1; n < MOORE_NEIGHBORS; n++) 
+        {            
             int ni = i + Xi[n];
             int nj = j + Xj[n];
             if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
                 continue;
 
             double T_in = ST[ni * cols + nj];
-            double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj];
-            //double h_in = Sf_shared[inflowsIndices[n - 1] * blockDim.y * blockDim.x + (threadIdx.y + Xi[n]) * blockDim.x + (threadIdx.x + Xj[n])];
-            double h_out = Sf[(n - 1) * rows * cols + i * cols + j];
-            //double h_out = Sf_shared[(n - 1) * blockDim.y * blockDim.x + threadIdx.y * blockDim.x + threadIdx.x];
+            //double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj];
+            double h_in = Sf_shared[inflowsIndices[n - 1] * blockDim.y * blockDim.x + (threadIdx.y + Xi[n]) * blockDim.x + (threadIdx.x + Xj[n])];
+            //double h_out = Sf[(n - 1) * rows * cols + i * cols + j];
+            double h_out = Sf_shared[(n - 1) * blockDim.y * blockDim.x + threadIdx.y * blockDim.x + threadIdx.x];
 
             h_next += h_in - h_out;
             T_next += (h_in * T_in - h_out * T0);
@@ -427,68 +241,9 @@ void cfame_kernel(
             ST_next[i * cols + j] = T_next;
             Sh_next[i * cols + j] = h_next;
         }
-        else {
-            ST_next[i * cols + j] = T0;
-            Sh_next[i * cols + j] = h0;
-        }
     }
 }
 
-
-__global__
-void massBalance_kernel(
-    int rows,
-    int cols,
-    const double* Sh,
-    const double* ST,
-    const double* Sf,
-    double* Sh_next,
-    double* ST_next,
-    const int* Xi,
-    const int* Xj)
-{
-    int j = blockIdx.x * blockDim.x + threadIdx.x;
-    int i = blockIdx.y * blockDim.y + threadIdx.y;
-
-    if (i >= rows || j >= cols)
-        return;
-
-    // inflow mapping (opposites of Moore's neighbors)
-    const uint8_t inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
-
-    double h  = Sh[i * cols + j];
-    double T  = ST[i * cols + j];
-
-    double h_next = h;
-    double T_next = h * T;
-
-    for (int n = 1; n < MOORE_NEIGHBORS; n++) {
-        int ni = i + Xi[n];
-        int nj = j + Xj[n];
-
-        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
-            continue;
-
-        double T_in = ST[ni * cols + nj];
-
-        double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj];
-
-        double h_out = Sf[(n - 1) * rows * cols + i * cols + j];
-
-        h_next += h_in - h_out;
-        T_next += (h_in * T_in - h_out * T);
-    }
-
-    if (h_next > 0.0) {
-        T_next /= h_next;
-        ST_next[i * cols + j] = T_next;
-        Sh_next[i * cols + j] = h_next;
-    }
-    else {
-        ST_next[i * cols + j] = T;
-        Sh_next[i * cols + j] = h;
-    }
-}
 
 __global__
 void temperatureDrop_kernel(
@@ -618,37 +373,7 @@ int main(int argc, char **argv)
         sciara->parameters->PTvent, sciara->domain->cols
     );
     
-    /*
-    // Apply the outflows kernel to the whole domain
-    outflows_kernel<<<grid_size, block_size>>>(
-        sciara->domain->rows, sciara->domain->cols,
-        sciara->substates->Sh,
-        sciara->substates->Sz,
-        sciara->substates->ST,
-        sciara->substates->Sf,
-        sciara->X->Xi,
-        sciara->X->Xj,
-        sciara->parameters->a, sciara->parameters->b,
-        sciara->parameters->c, sciara->parameters->d,
-        sciara->parameters->Pc
-    );
-    
-    // Apply the massBalance mass balance kernel to the whole domain and update the Sh and ST state variables
-    massBalance_kernel<<<grid_size, block_size>>>(
-        sciara->domain->rows, sciara->domain->cols,
-        sciara->substates->Sh,
-        sciara->substates->ST,
-        sciara->substates->Sf,
-        sciara->substates->Sh_next,
-        sciara->substates->ST_next,
-        sciara->X->Xi,
-        sciara->X->Xj
-    );
-    swap(sciara->substates->Sh, sciara->substates->Sh_next);
-    swap(sciara->substates->ST, sciara->substates->ST_next);
-    */
-
-    cfame_kernel<<<grid_size_tiled, block_size, shmem_size_cfame>>>(
+    cfame_outflows_kernel<<<grid_size_tiled, block_size, shmem_size_cfame>>>(
         sciara->domain->rows, sciara->domain->cols,
         sciara->substates->Sh,
         sciara->substates->Sz,
@@ -662,21 +387,9 @@ int main(int argc, char **argv)
         sciara->parameters->c, sciara->parameters->d,
         sciara->parameters->Pc
     );
-
-    //massBalance_kernel<<<grid_size, block_size>>>(
-    //    sciara->domain->rows, sciara->domain->cols,
-    //    sciara->substates->Sh,
-    //    sciara->substates->ST,
-    //    sciara->substates->Sf,
-    //    sciara->substates->Sh_next,
-    //    sciara->substates->ST_next,
-    //    sciara->X->Xi,
-    //    sciara->X->Xj
-    //);
     //cudaDeviceSynchronize(); // <-------------------------------- SI PUÒ TOGLIERE!
     swap(sciara->substates->Sh, sciara->substates->Sh_next);
     swap(sciara->substates->ST, sciara->substates->ST_next);
-
 
     // Apply the temperatureDrop kernel to the whole domain
     temperatureDrop_kernel<<<grid_size, block_size>>>(

@@ -250,10 +250,6 @@ void massBalance_kernel(
         ST_next[i * cols + j] = T_next;
         Sh_next[i * cols + j] = h_next;
     }
-    else {
-        ST_next[i * cols + j] = T;
-        Sh_next[i * cols + j] = h;
-    }
 }
 
 
