@@ -102,13 +102,15 @@ void cfamo_outflows_kernel(
     int i = blockIdx.y * (blockDim.y - 2) + threadIdx.y - 1;
     int j = blockIdx.x * (blockDim.x - 2) + threadIdx.x - 1;
 
-    double z0, h0, T0, central_level, rr, hc, w;
+    double z0 = 0.0, h0 = 0.0, T0 = 0.0, central_level = 0.0, rr = 0.0, hc = 0.0, w = 0.0;
     unsigned char eliminated[MOORE_NEIGHBORS];
     double H[MOORE_NEIGHBORS];
     double avg;
 
     bool in_inner_domain_cell = i > 0 && i < rows - 1 && j > 0 && j < cols - 1;
-    bool active_cell = Sh[i * cols + j] > 0.0;
+    bool active_cell = false;
+    if (in_inner_domain_cell) 
+        active_cell = Sh[i * cols + j] > 0.0;
     
     if (active_cell)
     {
@@ -200,7 +202,7 @@ void cfamo_outflows_kernel(
         bool in_shmem_neigh = threadIdx.y + Xi[k] >= 0 && threadIdx.x + Xj[k] >= 0 && threadIdx.y + Xi[k] < blockDim.y && threadIdx.x + Xj[k] < blockDim.x;
 
         if (active_cell && valid_neigh)
-        {            
+        {
             double zi = Sz[ni * cols + nj];
             double hk = Sh[ni * cols + nj];
 
@@ -215,21 +217,14 @@ void cfamo_outflows_kernel(
                             ? rr * (avg - H[k])
                             : 0.0;
 
-            // For comparison, only usefull if mass balance kernel is used
-            //Sf[(k - 1) * rows * cols + i * cols + j] = f_out; 
-            
-            // The following commented two lines would rise a race condition
-            //Sh_next_shared[threadIdx.y * blockDim.x + threadIdx.x] -= f_out;
-            //ST_next_shared[threadIdx.y * blockDim.x + threadIdx.x] -= f_out * T0;
-
             h_out_sum += f_out;
             hT_out_sum += f_out * T0;
             
-            if (in_shmem_neigh)             
+            if (in_shmem_neigh)
             {
-                Sh_next_shared[(threadIdx.y + Xi[k]) * blockDim.x + (threadIdx.x + Xj[k])] += f_out;   
+                Sh_next_shared[(threadIdx.y + Xi[k]) * blockDim.x + (threadIdx.x + Xj[k])] += f_out;
                 ST_next_shared[(threadIdx.y + Xi[k]) * blockDim.x + (threadIdx.x + Xj[k])] += f_out * T0;
-            }            
+            }
         }
         __syncthreads();
     }
