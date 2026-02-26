@@ -16,6 +16,7 @@ OUTPUT_CONFIG_NAIVE=./data/2006/output_naive_2006
 OUTPUT_CONFIG_TILED_BASIC_HALO=./data/2006/output_tiled_basic_halo_2006
 OUTPUT_CONFIG_TILED_BASIC_NO_HALO=./data/2006/output_tiled_basic_no_halo_2006
 OUTPUT_CONFIG_TILED_CFAME=./data/2006/output_tiled_cfame_2006
+OUTPUT_CONFIG_TILED_CFAMO=./data/2006/output_tiled_cfamo_2006
 
 OUTPUT_SERIAL=$(OUTPUT_CONFIG_SERIAL)_000000016000_Temperature.asc
 OUTPUT_OMP=$(OUTPUT_CONFIG_OMP)_000000016000_Temperature.asc
@@ -23,6 +24,7 @@ OUTPUT_NAIVE=$(OUTPUT_CONFIG_NAIVE)_000000016000_Temperature.asc
 OUTPUT_TILED_BASIC_HALO=$(OUTPUT_CONFIG_TILED_BASIC_HALO)_000000016000_Temperature.asc
 OUTPUT_TILED_BASIC_NO_HALO=$(OUTPUT_CONFIG_TILED_BASIC_NO_HALO)_000000016000_Temperature.asc
 OUTPUT_TILED_CFAME=$(OUTPUT_CONFIG_TILED_CFAME)_000000016000_Temperature.asc
+OUTPUT_TILED_CFAMO=$(OUTPUT_CONFIG_TILED_CFAMO)_000000016000_Temperature.asc
 STEPS=1000
 REDUCE_INTERVL=1000
 THICKNESS_THRESHOLD=1.0 #resulting in 16000 steps
@@ -42,7 +44,7 @@ EXEC_TILED_BASIC_NO_HALO = sciara-fv2_tiled_basic_no_halo
 EXEC_TILED_CFAME = sciara-fv2_tiled_cfame
 EXEC_TILED_CFAMO = sciara-fv2_tiled_cfamo
 
-EXECUTABLES = $(EXEC_NAIVE) $(EXEC_TILED_BASIC_HALO) $(EXEC_TILED_BASIC_NO_HALO) $(EXEC_TILED_CFAME) #$(EXEC_TILED_CFAMO) $(EXEC_SERIAL) $(EXEC_OMP) 
+EXECUTABLES = $(EXEC_NAIVE) $(EXEC_TILED_BASIC_HALO) $(EXEC_TILED_BASIC_NO_HALO) $(EXEC_TILED_CFAME) $(EXEC_TILED_CFAMO) #$(EXEC_OMP) $(EXEC_SERIAL)
 
 default: all
 all: $(EXECUTABLES)
@@ -64,6 +66,9 @@ $(EXEC_TILED_BASIC_NO_HALO): sciara_fv2_tiled_basic_no_halo.cu Sciara.cu cal2DBu
 
 $(EXEC_TILED_CFAME): sciara_fv2_tiled_cfame.cu Sciara.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
 	nvcc $^ -o $@ -O2 -w
+
+$(EXEC_TILED_CFAMO): sciara_fv2_tiled_cfamo.cu Sciara.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
+	nvcc -G -lineinfo $^ -o $@ -O2 -w
 
 #############
 # EXECUTION #
@@ -93,14 +98,17 @@ run_tiled_basic_no_halo: $(EXEC_TILED_BASIC_NO_HALO)
 run_tiled_cfame: $(EXEC_TILED_CFAME)
 	./$(EXEC_TILED_CFAME) $(INPUT_CONFIG) $(OUTPUT_CONFIG_TILED_CFAME) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUTPUT_TILED_CFAME)
 
+run_tiled_cfamo: $(EXEC_TILED_CFAMO)
+	./$(EXEC_TILED_CFAMO) $(INPUT_CONFIG) $(OUTPUT_CONFIG_TILED_CFAMO) $(STEPS) $(REDUCE_INTERVL) $(THICKNESS_THRESHOLD) $(BLOCK_SIZE_0) $(BLOCK_SIZE_1) && md5sum $(OUTPUT_TILED_CFAMO)
+
 ############
 # CLEAN UP #
 ############
 clean:
-	rm -f $(EXECUTABLES) *.o *output* ./data/2006/output_tiled_cfame_2006*
+	rm -f $(EXECUTABLES) *.o *output* ./data/2006/output_tiled_cfame_2006* ./data/2006/output_tiled_cfamo_2006*
 
 wipe:
 	rm -f *.o *output*
 
 md5sum:
-	md5sum ./data/2006/output_naive_2006_000000001000_Temperature.asc ./data/2006/output_tiled_cfame_2006_000000001000_Temperature.asc ./data/2006/output_naive_2006_000000001000_SolidifiedLavaThickness.asc ./data/2006/output_tiled_cfame_2006_000000001000_SolidifiedLavaThickness.asc
+	md5sum ./data/2006/output_naive_2006_000000001000_Temperature.asc ./data/2006/output_tiled_cfamo_2006_000000001000_Temperature.asc ./data/2006/output_naive_2006_000000001000_SolidifiedLavaThickness.asc ./data/2006/output_tiled_cfamo_2006_000000001000_SolidifiedLavaThickness.asc
