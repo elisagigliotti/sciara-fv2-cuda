@@ -108,7 +108,7 @@ void cfamo_outflows_kernel(
     double avg;
 
     bool in_inner_domain_cell = i > 0 && i < rows - 1 && j > 0 && j < cols - 1;
-    bool active_cell = h0 > 0.0;
+    bool active_cell = Sh[i * cols + j] > 0.0;
     
     if (active_cell)
     {
@@ -182,7 +182,6 @@ void cfamo_outflows_kernel(
         } while (loop);
     }
 
-
     if (in_inner_domain_cell)
     {
         Sh_next_shared[threadIdx.y * blockDim.x + threadIdx.x] = h0;
@@ -216,9 +215,10 @@ void cfamo_outflows_kernel(
                             ? rr * (avg - H[k])
                             : 0.0;
 
-            // Per confronto, valido solo se si utilizza il kernel di bilancio massa
+            // For comparison, only usefull if mass balance kernel is used
             //Sf[(k - 1) * rows * cols + i * cols + j] = f_out; 
             
+            // The following commented two lines would rise a race condition
             //Sh_next_shared[threadIdx.y * blockDim.x + threadIdx.x] -= f_out;
             //ST_next_shared[threadIdx.y * blockDim.x + threadIdx.x] -= f_out * T0;
 
@@ -248,57 +248,6 @@ void cfamo_outflows_kernel(
     }
 }
 
-
-__global__
-void massBalance_kernel(
-    int rows,
-    int cols,
-    const double* Sh,
-    const double* ST,
-    const double* Sf,
-    double* Sh_next,
-    double* ST_next,
-    const int* Xi,
-    const int* Xj)
-{
-    int j = blockIdx.x * blockDim.x + threadIdx.x;
-    int i = blockIdx.y * blockDim.y + threadIdx.y;
-
-    if (i >= rows || j >= cols)
-        return;
-
-    // inflow mapping (opposites of Moore's neighbors)
-    const uint8_t inflowsIndices[NUMBER_OF_OUTFLOWS] = {3,2,1,0,6,7,4,5};
-
-    double h  = Sh[i * cols + j];
-    double T  = ST[i * cols + j];
-
-    double h_next = h;
-    double T_next = h * T;
-
-    for (int n = 1; n < MOORE_NEIGHBORS; n++) {
-        int ni = i + Xi[n];
-        int nj = j + Xj[n];
-
-        if (ni < 0 || nj < 0 || ni >= rows || nj >= cols)
-            continue;
-
-        double T_in = ST[ni * cols + nj];
-
-        double h_in = Sf[inflowsIndices[n - 1] * rows * cols + ni * cols + nj];
-
-        double h_out = Sf[(n - 1) * rows * cols + i * cols + j];
-
-        h_next += h_in - h_out;
-        T_next += (h_in * T_in - h_out * T);
-    }
-
-    if (h_next > 0.0) {
-        T_next /= h_next;
-        ST_next[i * cols + j] = T_next;
-        Sh_next[i * cols + j] = h_next;
-    }
-}
 
 __global__
 void temperatureDrop_kernel(
@@ -413,8 +362,8 @@ int main(int argc, char **argv)
   double thickness_threshold = atof(argv[THICKNESS_THRESHOLD_ID]);
   while (
        (max_steps > 0 && sciara->simulation->step < max_steps) 
-    //|| (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) 
-    //|| (total_current_lava == -1 || total_current_lava > thickness_threshold)
+    || (sciara->simulation->elapsed_time <= sciara->simulation->effusion_duration) 
+    || (total_current_lava == -1 || total_current_lava > thickness_threshold)
   )
   {
     sciara->simulation->elapsed_time += sciara->parameters->Pclock;
@@ -442,10 +391,6 @@ int main(int argc, char **argv)
         sciara->parameters->c, sciara->parameters->d,
         sciara->parameters->Pc
     );
-
-    // Apply the massBalance mass balance kernel to the whole domain and update the Sh and ST state variables
-    //massBalance_kernel<<<grid_size, block_size>>>( sciara->domain->rows, sciara->domain->cols, sciara->substates->Sh, sciara->substates->ST, sciara->substates->Sf, sciara->substates->Sh_next, sciara->substates->ST_next, sciara->X->Xi, sciara->X->Xj);
-    //cudaDeviceSynchronize(); // <-------------------------------- SI PUÒ TOGLIERE!    
     swap(sciara->substates->Sh, sciara->substates->Sh_next);
     swap(sciara->substates->ST, sciara->substates->ST_next);
 
@@ -487,9 +432,9 @@ int main(int argc, char **argv)
       );
     }
 
-    if (sciara->simulation->step % 1000 == 0) {
-      printf("Step %d\n", sciara->simulation->step);
-    }
+    //if (sciara->simulation->step % 1000 == 0) {
+    //  printf("Step %d\n", sciara->simulation->step);
+    //}
   }
 
   double cl_time = static_cast<double>(cl_timer.getTimeMilliseconds()) / 1000.0;
@@ -499,10 +444,6 @@ int main(int argc, char **argv)
   //printf("Current lava [m]: %lf\n", total_current_lava);
   //printf("Saving output to %s...\n", argv[OUTPUT_PATH_ID]);
   saveConfiguration(argv[OUTPUT_PATH_ID], sciara);
-  void saveMatrixr(double * M, char configuration_path[1024],Sciara * sciara);
-
-  saveMatrixr(sciara->substates->Sf, "./data/2006/output_tiled_cfamo_2006_Sf0.asc", sciara);
-
 
   //printf("Releasing memory...\n");
   finalize(sciara);

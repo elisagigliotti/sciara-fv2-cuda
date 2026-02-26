@@ -68,7 +68,7 @@ $(EXEC_TILED_CFAME): sciara_fv2_tiled_cfame.cu Sciara.cu cal2DBuffer.cpp cal2DBu
 	nvcc $^ -o $@ -O2 -w
 
 $(EXEC_TILED_CFAMO): sciara_fv2_tiled_cfamo.cu Sciara.cu cal2DBuffer.cpp cal2DBufferIO.cpp configurationPathLib.cpp GISInfo.cpp io.cpp vent.cpp
-	nvcc -G -lineinfo $^ -o $@ -O2 -w
+	nvcc $^ -o $@ -O2 -w
 
 #############
 # EXECUTION #
