@@ -1,0 +1,10 @@
+# Linux project: keep LF line endings also on Windows and in git archive
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.cu text eol=lf
+*.cpp text eol=lf
+Makefile text eol=lf
+# Course files stored with CRLF: leave them as they are
+cal2DBufferIO.h -text
+data/** -text
