@@ -3,9 +3,28 @@
 *.swp
 *output*
 sciara-fv2_naive
+sciara-fv2_global
+sciara-fv2_tiled
+sciara-fv2_regtiled
+sciara-fv2_cfame
+sciara-fv2_cfamo
+results_gtx980*/
 sciara-fv2_omp
 sciara-fv2_serial
 sciara-fv2_tiled_cfame
 sciara-fv2_tiled_cfamo
 sciara-fv2_tiled_basic_halo
 sciara-fv2_tiled_basic_no_halo
+
+# Report, slides and study guides stay out of git
+report/
+*.pdf
+*.ppt
+*.pptx
+
+# Local assistant files
+CLAUDE.md
+.claude/
+
+# Logs of launches that failed on purpose (contain local paths)
+results/fail_*.log

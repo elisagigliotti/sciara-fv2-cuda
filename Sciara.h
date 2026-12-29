@@ -112,6 +112,10 @@ void makeBorder(Sciara *sciara);
 void init(Sciara*& sciara);
 void simulationInitialize(Sciara* sciara);
 void allocateSubstates(Sciara *sciara);
+#ifdef ALL_DEVICE_MEMORY
+void toDeviceMemory(Sciara *sciara);   // experiment, see Sciara.cu
+void toUnifiedMemory(Sciara *sciara);
+#endif
 //void deallocateSubstates(Sciara *sciara);
 void finalize(Sciara*& sciara);
 

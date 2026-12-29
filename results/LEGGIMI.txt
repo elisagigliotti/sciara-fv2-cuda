@@ -1,0 +1,20 @@
+AGGIORNAMENTO 29/12/2026: report e slide usano la correzione della massa (prima opzione -DMASS_FIX,
+ora attiva di default; con -DNO_MASS_FIX si riottiene il codice fornito).
+  ab_fix.csv, ab_fix.log   RTX 4060 con -DMASS_FIX (prove disturbate scartate: raffreddamento oltre 172 us)
+  ab_fix_disturbata.csv    NON usare: un altro programma occupava la GPU
+  GTX 980: ../results_gtx980_fix e ../results_gtx980_fix_best
+Le altre misure qui sotto sono del codice fornito, senza correzione.
+
+Quali file sono validi (RTX 4060 Laptop)
+
+USATI nel report e nelle slide:
+  bench.csv, repeat_2.csv, repeat_3.csv, summary.csv  tutte le configurazioni, Sf in memoria unificata (10/12/2026)
+  ab.csv, ab.log       confronto alternato memoria unificata / memoria GPU, tempi seriale, OpenMP, divergenza (10/12/2026)
+  mass_check.csv       lava emessa e solidificata, MD5, con e senza -DMASS_FIX (24/12/2026)
+  roofline_counts.csv  operazioni e byte per kernel, contati con tools/count_ops_patch.py (media per passo)
+  ceilings.csv         soffitti GTX 980 (slide del corso) e banda misurata sulla RTX 4060 con tools/roof_ceilings.cu
+                       (misurati con la CPU occupata da altri programmi: valori indicativi)
+
+NON usare:
+  devsf_*              sessione in cui la scheda andava piu' lenta anche sui kernel identici
+  *_unified_sf.csv     prima serie di misure, superata

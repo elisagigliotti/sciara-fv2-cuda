@@ -22,7 +22,18 @@ void allocateSubstates(Sciara *sciara)
   err = cudaMallocManaged(&sciara->substates->Sh_next, sizeof(double) * size); CUDA_CHECK(err);
   err = cudaMallocManaged(&sciara->substates->ST, sizeof(double) * size); CUDA_CHECK(err);
   err = cudaMallocManaged(&sciara->substates->ST_next, sizeof(double) * size); CUDA_CHECK(err);
+  // Sf: unified memory by default, as the assignment requires.
+  // EXPERIMENT: Sf is used only by the GPU, so it can also live in device memory.
+  // Build with  make -B <target> EXTRA=-DSF_DEVICE_MEMORY  to try it. On the test
+  // machine (RTX 4060 Laptop, WSL) massBalance then takes about 0.8 ms per step
+  // instead of 3.2 ms, with the same result: under WSL the GPU reads unified memory
+  // at about 9.5 GB/s, like pinned host memory, against more than 100 GB/s for its own.
+  // EXTRA=-DALL_DEVICE_MEMORY moves every array (see toDeviceMemory below).
+#ifdef SF_DEVICE_MEMORY
+  err = cudaMalloc(&sciara->substates->Sf, sizeof(double) * size * NUMBER_OF_OUTFLOWS); CUDA_CHECK(err);
+#else
   err = cudaMallocManaged(&sciara->substates->Sf, sizeof(double) * size * NUMBER_OF_OUTFLOWS); CUDA_CHECK(err);
+#endif
   err = cudaMallocManaged(&sciara->substates->Mb, sizeof(uint8_t) * size); CUDA_CHECK(err);
   err = cudaMallocManaged(&sciara->substates->Mh_solid, sizeof(double) * size); CUDA_CHECK(err);
 
@@ -53,6 +64,51 @@ void deallocateSubstates(Sciara *sciara)
   if (sciara->substates->Mb)        cudaFree(sciara->substates->Mb);
   if (sciara->substates->Mh_solid)  cudaFree(sciara->substates->Mh_solid);
 }
+
+#ifdef ALL_DEVICE_MEMORY
+// ----------------------------------------------------------------------------
+// EXPERIMENT (off by default: the assignment requires unified memory).
+// toDeviceMemory() copies all the arrays used by the kernels to device memory
+// and makes the structures point to the copies; call it after the
+// initialisation. toUnifiedMemory() copies the results back, before saving.
+// ----------------------------------------------------------------------------
+static Substates um;                      // the original (unified memory) pointers
+static int *um_Xi, *um_Xj;
+
+template <class T> static void moveArray(T *&p, size_t n)
+{
+  T *d;
+  CUDA_CHECK(cudaMalloc(&d, n * sizeof(T)));
+  CUDA_CHECK(cudaMemcpy(d, p, n * sizeof(T), cudaMemcpyDefault));
+  p = d;
+}
+
+void toDeviceMemory(Sciara *sciara)
+{
+  size_t n = (size_t)sciara->domain->rows * sciara->domain->cols;
+  Substates *s = sciara->substates;
+  um = *s;  um_Xi = sciara->X->Xi;  um_Xj = sciara->X->Xj;
+  moveArray(s->Sz, n);       moveArray(s->Mh_solid, n);  moveArray(s->Mb, n);
+  moveArray(s->Sh, n);       moveArray(s->Sh_next, n);
+  moveArray(s->ST, n);       moveArray(s->ST_next, n);
+  moveArray(s->Sf, n * NUMBER_OF_OUTFLOWS);
+  moveArray(sciara->X->Xi, MOORE_NEIGHBORS);
+  moveArray(sciara->X->Xj, MOORE_NEIGHBORS);
+}
+
+void toUnifiedMemory(Sciara *sciara)
+{
+  size_t bytes = (size_t)sciara->domain->rows * sciara->domain->cols * sizeof(double);
+  Substates *s = sciara->substates;
+  CUDA_CHECK(cudaMemcpy(um.Sz, s->Sz, bytes, cudaMemcpyDefault));
+  CUDA_CHECK(cudaMemcpy(um.Sh, s->Sh, bytes, cudaMemcpyDefault));
+  CUDA_CHECK(cudaMemcpy(um.ST, s->ST, bytes, cudaMemcpyDefault));
+  CUDA_CHECK(cudaMemcpy(um.Mh_solid, s->Mh_solid, bytes, cudaMemcpyDefault));
+  deallocateSubstates(sciara);            // frees the device copies
+  cudaFree(sciara->X->Xi);  cudaFree(sciara->X->Xj);
+  *s = um;  sciara->X->Xi = um_Xi;  sciara->X->Xj = um_Xj;
+}
+#endif
 
 void evaluatePowerLawParams(double PTvent, double PTsol, double value_sol, double value_vent, double &k1, double &k2)
 {
@@ -130,14 +186,14 @@ void finalize(Sciara*& sciara)
 {
   deallocateSubstates(sciara);
 
-  cudaFree(sciara->domain);
-  cudaFree(sciara->X->Xi);
+  cudaFree(sciara->X->Xi);      // unified memory
   cudaFree(sciara->X->Xj);
-  cudaFree(sciara->X);
-  cudaFree(sciara->substates);
-  cudaFree(sciara->parameters);
-  cudaFree(sciara->simulation);
-  cudaFree(sciara);
+  delete sciara->domain;        // these were created with new in init()
+  delete sciara->X;
+  delete sciara->substates;
+  delete sciara->parameters;
+  delete sciara->simulation;
+  delete sciara;
 
   sciara = nullptr;
 }

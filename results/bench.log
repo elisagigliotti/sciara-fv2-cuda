@@ -1,0 +1,55 @@
+done global 8 8 md5=0a966233
+done global 16 8 md5=0a966233
+done global 16 16 md5=0a966233
+done global 32 8 md5=0a966233
+done global 32 16 md5=0a966233
+NOT RUNNABLE global 32 32: CUDA error in kernel launch (block configuration too large?): too many resources requested for launch
+done tiled 8 8 md5=0a966233
+done tiled 16 8 md5=0a966233
+done tiled 16 16 md5=0a966233
+done tiled 32 8 md5=0a966233
+done tiled 32 16 md5=0a966233
+NOT RUNNABLE tiled 32 32: CUDA error in kernel launch (block configuration too large?): too many resources requested for launch
+done cfame 8 8 md5=0a966233
+done cfame 16 8 md5=0a966233
+done cfame 16 16 md5=0a966233
+done cfame 32 8 md5=0a966233
+done cfame 32 16 md5=0a966233
+done cfamo 8 8 md5=2bf35fd3
+done cfamo 16 8 md5=2bf35fd3
+done cfamo 16 16 md5=2bf35fd3
+done cfamo 32 8 md5=2bf35fd3
+done cfamo 32 16 md5=2bf35fd3
+NOT RUNNABLE cfamo 32 32: CUDA error in kernel launch (block configuration too large?): too many resources requested for launch
+done regtiled 32 8 md5=0a966233
+done regtiled 32 16 md5=0a966233
+done regtiled 32 32 md5=0a966233
+done regtiled 64 16 md5=0a966233
+done regtiled 128 16 md5=0a966233
+done regtiled 256 16 md5=0a966233
+repeat 2: global,32,16
+done global 32 16 md5=0a966233
+repeat 2: tiled,32,16
+done tiled 32 16 md5=0a966233
+repeat 2: regtiled,128,16
+done regtiled 128 16 md5=0a966233
+repeat 2: cfame,32,16
+done cfame 32 16 md5=0a966233
+repeat 2: cfamo,32,16
+done cfamo 32 16 md5=2bf35fd3
+repeat 3: global,32,16
+done global 32 16 md5=0a966233
+repeat 3: tiled,32,16
+done tiled 32 16 md5=0a966233
+repeat 3: regtiled,128,16
+done regtiled 128 16 md5=0a966233
+repeat 3: cfame,32,16
+done cfame 32 16 md5=0a966233
+repeat 3: cfamo,32,16
+done cfamo 32 16 md5=2bf35fd3
+elapsed global,32,16 63.426 md5=0a966233
+elapsed tiled,32,16 65.577 md5=0a966233
+elapsed regtiled,128,16 69.298 md5=0a966233
+elapsed cfame,32,16 21.215 md5=0a966233
+elapsed cfamo,32,16 20.937 md5=2bf35fd3
+ALL DONE

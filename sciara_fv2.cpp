@@ -167,6 +167,13 @@ void massBalance(int i, int j, Sciara *sciara) {
     SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T_next);
     SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h_next);
   }
+#ifndef NO_MASS_FIX // see the comment in sciara_fv2_global.cu; -DNO_MASS_FIX = provided reference code
+  else
+  {
+    SET(sciara->substates->ST_next, sciara->domain->cols, i, j, T);
+    SET(sciara->substates->Sh_next, sciara->domain->cols, i, j, h);
+  }
+#endif
 }
 
 void temperatureDrop(int i, int j, Sciara *sciara) {

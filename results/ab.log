@@ -1,0 +1,52 @@
+rep=1 um global md5=0a966233 gpu=[P0, 2070 MHz, 20.09 W, 69]
+rep=1 dev global md5=0a966233 gpu=[P0, 2070 MHz, 18.73 W, 60]
+rep=1 um tiled md5=0a966233 gpu=[P0, 2070 MHz, 17.76 W, 59]
+rep=1 dev tiled md5=0a966233 gpu=[P0, 2070 MHz, 19.06 W, 59]
+rep=1 um regtiled md5=0a966233 gpu=[P0, 2070 MHz, 17.77 W, 58]
+rep=1 dev regtiled md5=0a966233 gpu=[P0, 2070 MHz, 18.58 W, 58]
+rep=1 um cfame md5=0a966233 gpu=[P0, 2070 MHz, 18.09 W, 58]
+rep=1 dev cfame md5=0a966233 gpu=[P0, 2070 MHz, 18.57 W, 58]
+rep=1 um cfamo md5=2bf35fd3 gpu=[P0, 2070 MHz, 17.77 W, 57]
+rep=1 dev cfamo md5=2bf35fd3 gpu=[P0, 2070 MHz, 18.05 W, 57]
+rep=2 um global md5=0a966233 gpu=[P0, 2070 MHz, 17.56 W, 57]
+rep=2 dev global md5=0a966233 gpu=[P0, 2070 MHz, 18.36 W, 58]
+rep=2 um tiled md5=0a966233 gpu=[P0, 2070 MHz, 17.69 W, 57]
+rep=2 dev tiled md5=0a966233 gpu=[P0, 2070 MHz, 18.60 W, 58]
+rep=2 um regtiled md5=0a966233 gpu=[P0, 2070 MHz, 17.54 W, 58]
+rep=2 dev regtiled md5=0a966233 gpu=[P0, 2070 MHz, 18.05 W, 58]
+rep=2 um cfame md5=0a966233 gpu=[P3, 2070 MHz, 16.60 W, 57]
+rep=2 dev cfame md5=0a966233 gpu=[P0, 2070 MHz, 18.13 W, 57]
+rep=2 um cfamo md5=2bf35fd3 gpu=[P0, 2070 MHz, 17.14 W, 57]
+rep=2 dev cfamo md5=2bf35fd3 gpu=[P0, 2070 MHz, 17.88 W, 57]
+rep=3 um global md5=0a966233 gpu=[P0, 2070 MHz, 17.30 W, 57]
+rep=3 dev global md5=0a966233 gpu=[P0, 2070 MHz, 18.58 W, 58]
+rep=3 um tiled md5=0a966233 gpu=[P0, 2070 MHz, 17.58 W, 57]
+rep=3 dev tiled md5=0a966233 gpu=[P0, 2070 MHz, 18.78 W, 58]
+rep=3 um regtiled md5=0a966233 gpu=[P0, 2070 MHz, 17.50 W, 57]
+rep=3 dev regtiled md5=0a966233 gpu=[P0, 2070 MHz, 18.16 W, 58]
+rep=3 um cfame md5=0a966233 gpu=[P0, 2070 MHz, 16.87 W, 57]
+rep=3 dev cfame md5=0a966233 gpu=[P0, 2070 MHz, 17.78 W, 57]
+rep=3 um cfamo md5=2bf35fd3 gpu=[P3, 2070 MHz, 15.91 W, 57]
+rep=3 dev cfamo md5=2bf35fd3 gpu=[P0, 2070 MHz, 17.71 W, 57]
+--- untraced elapsed
+elapsed um global 67.445
+elapsed dev global 20.040
+elapsed um tiled 68.156
+elapsed dev tiled 22.074
+elapsed um regtiled 70.366
+elapsed dev regtiled 25.004
+elapsed um cfame 19.490
+elapsed dev cfame 17.031
+elapsed um cfamo 20.774
+elapsed dev cfamo 17.361
+--- serial, OpenMP, divergence
+CPU(s):                                  20
+Model name:                              13th Gen Intel(R) Core(TM) i9-13900H
+serial threads=1 wall_s=95.187030069 Elapsed time [s]: 94.917000 md5=8bf6df84
+omp threads=8 wall_s=32.617926711 Elapsed time [s]: 32.373000 md5=8bf6df84
+omp threads=20 wall_s=216.014267315 Elapsed time [s]: 215.815000 md5=8bf6df84
+Step 16000
+DIV lava_cells=0.0239 busy_warps=0.0465 mixed_of_busy=0.9173 active_lanes=0.4886
+8bf6df84
+=== END
+ALL DONE

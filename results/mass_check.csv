@@ -1,0 +1,10 @@
+program,solidified_m,liquid_m,md5_temperature,note
+emitted lava,46997.806,,,sum of the emission table over the steps
+serial provided,93984.696,0.193,8bf6df84ccce042e313bddade09132eb,g++ 15.2 -O2
+CUDA provided (naive),93980.415,,0a966233db4249fb64be2e27efd36044,same as global tiled regtiled cfame
+CUDA cfamo,93980.413,,2bf35fd35582f7ed7e8a68917e591eeb,same as the course CfAMo
+serial at commit 8b42a0c,46997.613,0.193,0c071cd864046d3c6aaf30997290ad6c,checksum written in the project Makefile until February 2026
+serial -DMASS_FIX,46997.613,0.193,0c071cd864046d3c6aaf30997290ad6c,
+serial -DMASS_FIX libm without FMA,46997.613,0.193,704a4a65d1890589e952b155d53b110d,checksum of the assignment; GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA -AVX2 -AVX (comma separated)
+CUDA global tiled regtiled cfame -DMASS_FIX,46997.613,,cee3de44,first 8 digits
+CUDA cfamo -DMASS_FIX,46997.613,,6e020ae2,first 8 digits

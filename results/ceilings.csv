@@ -1,0 +1,10 @@
+gpu,quantity,value,unit
+RTX4060L,peak_dp,166.4,GFLOP/s
+RTX4060L,read_device,249.7,GB/s
+RTX4060L,triad_device,237.4,GB/s
+RTX4060L,read_managed_16MB,9.5,GB/s
+RTX4060L,read_pinned_host_16MB,10.0,GB/s
+RTX4060L,read_device_16MB,115.4,GB/s
+GTX980,peak_dp,155.6,GFLOP/s (course slides)
+GTX980,dram,224.4,GB/s (course slides)
+GTX980,shared,2119.7,GB/s (course slides)
